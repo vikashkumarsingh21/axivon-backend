@@ -1,0 +1,1730 @@
+[
+  {
+    "file": "admin.blog.routes.ts",
+    "method": "GET",
+    "subPath": "/blog",
+    "fullPath": "/api/v1/admin/blog"
+  },
+  {
+    "file": "admin.blog.routes.ts",
+    "method": "POST",
+    "subPath": "/blog",
+    "fullPath": "/api/v1/admin/blog"
+  },
+  {
+    "file": "admin.blog.routes.ts",
+    "method": "PATCH",
+    "subPath": "/blog/:id",
+    "fullPath": "/api/v1/admin/blog/:id"
+  },
+  {
+    "file": "admin.blog.routes.ts",
+    "method": "DELETE",
+    "subPath": "/blog/:id",
+    "fullPath": "/api/v1/admin/blog/:id"
+  },
+  {
+    "file": "admin.blog.routes.ts",
+    "method": "GET",
+    "subPath": "/affiliates",
+    "fullPath": "/api/v1/admin/affiliates"
+  },
+  {
+    "file": "admin.blog.routes.ts",
+    "method": "POST",
+    "subPath": "/affiliates",
+    "fullPath": "/api/v1/admin/affiliates"
+  },
+  {
+    "file": "admin.blog.routes.ts",
+    "method": "PATCH",
+    "subPath": "/affiliates/:id",
+    "fullPath": "/api/v1/admin/affiliates/:id"
+  },
+  {
+    "file": "admin.blog.routes.ts",
+    "method": "DELETE",
+    "subPath": "/affiliates/:id",
+    "fullPath": "/api/v1/admin/affiliates/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/dashboard/summary",
+    "fullPath": "/api/v1/admin/dashboard/summary"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/employees",
+    "fullPath": "/api/v1/admin/employees"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/employees",
+    "fullPath": "/api/v1/admin/employees"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/employees/:id",
+    "fullPath": "/api/v1/admin/employees/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/employees/:id",
+    "fullPath": "/api/v1/admin/employees/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/employees/:id",
+    "fullPath": "/api/v1/admin/employees/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/attendance",
+    "fullPath": "/api/v1/admin/attendance"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/leaves",
+    "fullPath": "/api/v1/admin/leaves"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/leaves/:id/approve",
+    "fullPath": "/api/v1/admin/leaves/:id/approve"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/leaves/:id/reject",
+    "fullPath": "/api/v1/admin/leaves/:id/reject"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/work-reports",
+    "fullPath": "/api/v1/admin/work-reports"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/certificates",
+    "fullPath": "/api/v1/admin/certificates"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/certificates",
+    "fullPath": "/api/v1/admin/certificates"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/partner-leads",
+    "fullPath": "/api/v1/admin/partner-leads"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/partner-projects",
+    "fullPath": "/api/v1/admin/partner-projects"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/announcements",
+    "fullPath": "/api/v1/admin/announcements"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/announcements",
+    "fullPath": "/api/v1/admin/announcements"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/audit",
+    "fullPath": "/api/v1/admin/audit"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/departments",
+    "fullPath": "/api/v1/admin/departments"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/departments",
+    "fullPath": "/api/v1/admin/departments"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/departments/:id",
+    "fullPath": "/api/v1/admin/departments/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/departments/:id/manager",
+    "fullPath": "/api/v1/admin/departments/:id/manager"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/departments/:id/manager",
+    "fullPath": "/api/v1/admin/departments/:id/manager"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/tasks",
+    "fullPath": "/api/v1/admin/tasks"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/tasks",
+    "fullPath": "/api/v1/admin/tasks"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/tasks/:id",
+    "fullPath": "/api/v1/admin/tasks/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/tasks/:id",
+    "fullPath": "/api/v1/admin/tasks/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/tasks/:id",
+    "fullPath": "/api/v1/admin/tasks/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/tasks/:id/comments",
+    "fullPath": "/api/v1/admin/tasks/:id/comments"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/projects",
+    "fullPath": "/api/v1/admin/projects"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/projects",
+    "fullPath": "/api/v1/admin/projects"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/projects/:id",
+    "fullPath": "/api/v1/admin/projects/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/projects/:id",
+    "fullPath": "/api/v1/admin/projects/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/projects/:id",
+    "fullPath": "/api/v1/admin/projects/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/projects/:id/milestones",
+    "fullPath": "/api/v1/admin/projects/:id/milestones"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/projects/:id/milestones",
+    "fullPath": "/api/v1/admin/projects/:id/milestones"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/projects/:id/milestones/:milestoneId",
+    "fullPath": "/api/v1/admin/projects/:id/milestones/:milestoneId"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/projects/:id/milestones/:milestoneId",
+    "fullPath": "/api/v1/admin/projects/:id/milestones/:milestoneId"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/projects/:id/payment-requests",
+    "fullPath": "/api/v1/admin/projects/:id/payment-requests"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/projects/:id/payment-requests",
+    "fullPath": "/api/v1/admin/projects/:id/payment-requests"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/clients",
+    "fullPath": "/api/v1/admin/clients"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/clients",
+    "fullPath": "/api/v1/admin/clients"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/clients/:id",
+    "fullPath": "/api/v1/admin/clients/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/clients/:id",
+    "fullPath": "/api/v1/admin/clients/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/clients/:id",
+    "fullPath": "/api/v1/admin/clients/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/clients/:id/notes",
+    "fullPath": "/api/v1/admin/clients/:id/notes"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/clients/:id/projects",
+    "fullPath": "/api/v1/admin/clients/:id/projects"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/clients/:id/projects/:projectId",
+    "fullPath": "/api/v1/admin/clients/:id/projects/:projectId"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/clients/:id/contracts",
+    "fullPath": "/api/v1/admin/clients/:id/contracts"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/contracts/:id/send",
+    "fullPath": "/api/v1/admin/contracts/:id/send"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/clients/:id/payment-requests",
+    "fullPath": "/api/v1/admin/clients/:id/payment-requests"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/payment-requests/:id/resend",
+    "fullPath": "/api/v1/admin/payment-requests/:id/resend"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/payment-requests/:id/mark-cash-paid",
+    "fullPath": "/api/v1/admin/payment-requests/:id/mark-cash-paid"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/reviews",
+    "fullPath": "/api/v1/admin/reviews"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/reviews/:id",
+    "fullPath": "/api/v1/admin/reviews/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/reviews/:id",
+    "fullPath": "/api/v1/admin/reviews/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/calendar",
+    "fullPath": "/api/v1/admin/calendar"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/calendar/holidays",
+    "fullPath": "/api/v1/admin/calendar/holidays"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/calendar/holidays/:id",
+    "fullPath": "/api/v1/admin/calendar/holidays/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/calendar/holidays/:id",
+    "fullPath": "/api/v1/admin/calendar/holidays/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/calendar/settings",
+    "fullPath": "/api/v1/admin/calendar/settings"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/calendar/settings",
+    "fullPath": "/api/v1/admin/calendar/settings"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/calendar/sync",
+    "fullPath": "/api/v1/admin/calendar/sync"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/documents",
+    "fullPath": "/api/v1/admin/documents"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/documents",
+    "fullPath": "/api/v1/admin/documents"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/documents/:id",
+    "fullPath": "/api/v1/admin/documents/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/documents/:id/archive",
+    "fullPath": "/api/v1/admin/documents/:id/archive"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/notifications",
+    "fullPath": "/api/v1/admin/notifications"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/notifications/history",
+    "fullPath": "/api/v1/admin/notifications/history"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/notifications/settings",
+    "fullPath": "/api/v1/admin/notifications/settings"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/notifications/settings",
+    "fullPath": "/api/v1/admin/notifications/settings"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/notifications/settings",
+    "fullPath": "/api/v1/admin/notifications/settings"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/notifications/send",
+    "fullPath": "/api/v1/admin/notifications/send"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/partners",
+    "fullPath": "/api/v1/admin/partners"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/partners/:id",
+    "fullPath": "/api/v1/admin/partners/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/partners/referrals",
+    "fullPath": "/api/v1/admin/partners/referrals"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/partners/referrals/:id",
+    "fullPath": "/api/v1/admin/partners/referrals/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/partners/referrals/:id/convert",
+    "fullPath": "/api/v1/admin/partners/referrals/:id/convert"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/partners/commissions",
+    "fullPath": "/api/v1/admin/partners/commissions"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/partners/commissions/:id",
+    "fullPath": "/api/v1/admin/partners/commissions/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/business-partner/applications",
+    "fullPath": "/api/v1/admin/business-partner/applications"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/business-partner/applications/:id",
+    "fullPath": "/api/v1/admin/business-partner/applications/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PUT",
+    "subPath": "/business-partner/applications/:id",
+    "fullPath": "/api/v1/admin/business-partner/applications/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/business-partner/applications/:id/notes",
+    "fullPath": "/api/v1/admin/business-partner/applications/:id/notes"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/business-partner/applications/:id/notes",
+    "fullPath": "/api/v1/admin/business-partner/applications/:id/notes"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/business-partner/applications/:id/meetings",
+    "fullPath": "/api/v1/admin/business-partner/applications/:id/meetings"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/careers/jobs",
+    "fullPath": "/api/v1/admin/careers/jobs"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/careers/jobs",
+    "fullPath": "/api/v1/admin/careers/jobs"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/careers/jobs/:id",
+    "fullPath": "/api/v1/admin/careers/jobs/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/careers/jobs/:id",
+    "fullPath": "/api/v1/admin/careers/jobs/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/careers/applications",
+    "fullPath": "/api/v1/admin/careers/applications"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/careers/applications/:id",
+    "fullPath": "/api/v1/admin/careers/applications/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/careers/applications/:id",
+    "fullPath": "/api/v1/admin/careers/applications/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/careers/settings",
+    "fullPath": "/api/v1/admin/careers/settings"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/careers/settings",
+    "fullPath": "/api/v1/admin/careers/settings"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/careers/stats",
+    "fullPath": "/api/v1/admin/careers/stats"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/security/captcha-status",
+    "fullPath": "/api/v1/admin/security/captcha-status"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/content/summary",
+    "fullPath": "/api/v1/admin/content/summary"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/content/settings",
+    "fullPath": "/api/v1/admin/content/settings"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PUT",
+    "subPath": "/content/settings",
+    "fullPath": "/api/v1/admin/content/settings"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/content/blog",
+    "fullPath": "/api/v1/admin/content/blog"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/content/blog",
+    "fullPath": "/api/v1/admin/content/blog"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/content/blog/:id",
+    "fullPath": "/api/v1/admin/content/blog/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/content/blog/:id",
+    "fullPath": "/api/v1/admin/content/blog/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/content/faqs",
+    "fullPath": "/api/v1/admin/content/faqs"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/content/faqs",
+    "fullPath": "/api/v1/admin/content/faqs"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/content/faqs/:id",
+    "fullPath": "/api/v1/admin/content/faqs/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/content/faqs/:id",
+    "fullPath": "/api/v1/admin/content/faqs/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/content/services",
+    "fullPath": "/api/v1/admin/content/services"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/content/services",
+    "fullPath": "/api/v1/admin/content/services"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/content/services/:id",
+    "fullPath": "/api/v1/admin/content/services/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/content/services/:id",
+    "fullPath": "/api/v1/admin/content/services/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/content/media",
+    "fullPath": "/api/v1/admin/content/media"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/content/media",
+    "fullPath": "/api/v1/admin/content/media"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/content/media/upload",
+    "fullPath": "/api/v1/admin/content/media/upload"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/content/media/:id",
+    "fullPath": "/api/v1/admin/content/media/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/content/media/:id",
+    "fullPath": "/api/v1/admin/content/media/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/portfolio-projects",
+    "fullPath": "/api/v1/admin/portfolio-projects"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/portfolio-projects",
+    "fullPath": "/api/v1/admin/portfolio-projects"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/portfolio-projects/:id",
+    "fullPath": "/api/v1/admin/portfolio-projects/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/portfolio-projects/:id",
+    "fullPath": "/api/v1/admin/portfolio-projects/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "GET",
+    "subPath": "/demo-projects",
+    "fullPath": "/api/v1/admin/demo-projects"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "POST",
+    "subPath": "/demo-projects",
+    "fullPath": "/api/v1/admin/demo-projects"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "PATCH",
+    "subPath": "/demo-projects/:id",
+    "fullPath": "/api/v1/admin/demo-projects/:id"
+  },
+  {
+    "file": "admin.routes.ts",
+    "method": "DELETE",
+    "subPath": "/demo-projects/:id",
+    "fullPath": "/api/v1/admin/demo-projects/:id"
+  },
+  {
+    "file": "ai.routes.ts",
+    "method": "POST",
+    "subPath": "/chat",
+    "fullPath": "/api/v1/ai/chat"
+  },
+  {
+    "file": "ai.routes.ts",
+    "method": "POST",
+    "subPath": "/chat",
+    "fullPath": "/api/v1/portal-ai/chat"
+  },
+  {
+    "file": "ai.routes.ts",
+    "method": "GET",
+    "subPath": "/config",
+    "fullPath": "/api/v1/portal-ai/config"
+  },
+  {
+    "file": "auth.routes.ts",
+    "method": "POST",
+    "subPath": "/login",
+    "fullPath": "/api/v1/auth/login"
+  },
+  {
+    "file": "auth.routes.ts",
+    "method": "POST",
+    "subPath": "/logout",
+    "fullPath": "/api/v1/auth/logout"
+  },
+  {
+    "file": "auth.routes.ts",
+    "method": "GET",
+    "subPath": "/logout",
+    "fullPath": "/api/v1/auth/logout"
+  },
+  {
+    "file": "auth.routes.ts",
+    "method": "POST",
+    "subPath": "/refresh",
+    "fullPath": "/api/v1/auth/refresh"
+  },
+  {
+    "file": "auth.routes.ts",
+    "method": "POST",
+    "subPath": "/logout-device",
+    "fullPath": "/api/v1/auth/logout-device"
+  },
+  {
+    "file": "auth.routes.ts",
+    "method": "GET",
+    "subPath": "/session",
+    "fullPath": "/api/v1/auth/session"
+  },
+  {
+    "file": "auth.routes.ts",
+    "method": "POST",
+    "subPath": "/change-password",
+    "fullPath": "/api/v1/auth/change-password"
+  },
+  {
+    "file": "auth.routes.ts",
+    "method": "POST",
+    "subPath": "/forgot-password",
+    "fullPath": "/api/v1/auth/forgot-password"
+  },
+  {
+    "file": "auth.routes.ts",
+    "method": "POST",
+    "subPath": "/reset-password",
+    "fullPath": "/api/v1/auth/reset-password"
+  },
+  {
+    "file": "auth.routes.ts",
+    "method": "GET",
+    "subPath": "/reset-password/validate",
+    "fullPath": "/api/v1/auth/reset-password/validate"
+  },
+  {
+    "file": "auth.routes.ts",
+    "method": "POST",
+    "subPath": "/email-change/verify",
+    "fullPath": "/api/v1/auth/email-change/verify"
+  },
+  {
+    "file": "auth.routes.ts",
+    "method": "GET",
+    "subPath": "/email-change/verify",
+    "fullPath": "/api/v1/auth/email-change/verify"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "GET",
+    "subPath": "/dashboard",
+    "fullPath": "/api/v1/broker/dashboard"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "GET",
+    "subPath": "/analytics/earnings",
+    "fullPath": "/api/v1/broker/analytics/earnings"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "GET",
+    "subPath": "/profile",
+    "fullPath": "/api/v1/broker/profile"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "PATCH",
+    "subPath": "/profile",
+    "fullPath": "/api/v1/broker/profile"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "POST",
+    "subPath": "/profile/terms",
+    "fullPath": "/api/v1/broker/profile/terms"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "POST",
+    "subPath": "/profile/password",
+    "fullPath": "/api/v1/broker/profile/password"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "POST",
+    "subPath": "/profile/avatar",
+    "fullPath": "/api/v1/broker/profile/avatar"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "POST",
+    "subPath": "/referral/generate",
+    "fullPath": "/api/v1/broker/referral/generate"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "GET",
+    "subPath": "/leads",
+    "fullPath": "/api/v1/broker/leads"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "POST",
+    "subPath": "/leads",
+    "fullPath": "/api/v1/broker/leads"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "POST",
+    "subPath": "/leads/create",
+    "fullPath": "/api/v1/broker/leads/create"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "GET",
+    "subPath": "/projects",
+    "fullPath": "/api/v1/broker/projects"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "GET",
+    "subPath": "/projects/:id",
+    "fullPath": "/api/v1/broker/projects/:id"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "GET",
+    "subPath": "/commissions",
+    "fullPath": "/api/v1/broker/commissions"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "POST",
+    "subPath": "/commissions/estimate",
+    "fullPath": "/api/v1/broker/commissions/estimate"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "POST",
+    "subPath": "/commissions/payout-request",
+    "fullPath": "/api/v1/broker/commissions/payout-request"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "GET",
+    "subPath": "/commissions/export",
+    "fullPath": "/api/v1/broker/commissions/export"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "GET",
+    "subPath": "/documents",
+    "fullPath": "/api/v1/broker/documents"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "POST",
+    "subPath": "/documents/:id/read",
+    "fullPath": "/api/v1/broker/documents/:id/read"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "GET",
+    "subPath": "/support",
+    "fullPath": "/api/v1/broker/support"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "GET",
+    "subPath": "/support/:id",
+    "fullPath": "/api/v1/broker/support/:id"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "POST",
+    "subPath": "/support",
+    "fullPath": "/api/v1/broker/support"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "POST",
+    "subPath": "/support/:id",
+    "fullPath": "/api/v1/broker/support/:id"
+  },
+  {
+    "file": "broker.routes.ts",
+    "method": "GET",
+    "subPath": "/notifications",
+    "fullPath": "/api/v1/broker/notifications"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "POST",
+    "subPath": "/auth/activate",
+    "fullPath": "/api/v1/client/auth/activate"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "GET",
+    "subPath": "/me",
+    "fullPath": "/api/v1/client/me"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "PATCH",
+    "subPath": "/me",
+    "fullPath": "/api/v1/client/me"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "GET",
+    "subPath": "/projects",
+    "fullPath": "/api/v1/client/projects"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "GET",
+    "subPath": "/projects/:id",
+    "fullPath": "/api/v1/client/projects/:id"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "GET",
+    "subPath": "/projects/:id/documents",
+    "fullPath": "/api/v1/client/projects/:id/documents"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "GET",
+    "subPath": "/projects/:id/documents/:docId/download",
+    "fullPath": "/api/v1/client/projects/:id/documents/:docId/download"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "POST",
+    "subPath": "/projects/:id/uat",
+    "fullPath": "/api/v1/client/projects/:id/uat"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "GET",
+    "subPath": "/uat",
+    "fullPath": "/api/v1/client/uat"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "GET",
+    "subPath": "/documents",
+    "fullPath": "/api/v1/client/documents"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "GET",
+    "subPath": "/invoices",
+    "fullPath": "/api/v1/client/invoices"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "GET",
+    "subPath": "/commercial",
+    "fullPath": "/api/v1/client/commercial"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "GET",
+    "subPath": "/notifications",
+    "fullPath": "/api/v1/client/notifications"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "PATCH",
+    "subPath": "/notifications/:id/read",
+    "fullPath": "/api/v1/client/notifications/:id/read"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "GET",
+    "subPath": "/support",
+    "fullPath": "/api/v1/client/support"
+  },
+  {
+    "file": "client.routes.ts",
+    "method": "POST",
+    "subPath": "/support",
+    "fullPath": "/api/v1/client/support"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "GET",
+    "subPath": "/dashboard/summary",
+    "fullPath": "/api/v1/crm/dashboard/summary"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "GET",
+    "subPath": "/leads",
+    "fullPath": "/api/v1/crm/leads"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "POST",
+    "subPath": "/leads",
+    "fullPath": "/api/v1/crm/leads"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "GET",
+    "subPath": "/leads/:id",
+    "fullPath": "/api/v1/crm/leads/:id"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "PATCH",
+    "subPath": "/leads/:id",
+    "fullPath": "/api/v1/crm/leads/:id"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "DELETE",
+    "subPath": "/leads/:id",
+    "fullPath": "/api/v1/crm/leads/:id"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "DELETE",
+    "subPath": "/leads",
+    "fullPath": "/api/v1/crm/leads"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "GET",
+    "subPath": "/opportunities",
+    "fullPath": "/api/v1/crm/opportunities"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "POST",
+    "subPath": "/opportunities",
+    "fullPath": "/api/v1/crm/opportunities"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "GET",
+    "subPath": "/opportunities/:id",
+    "fullPath": "/api/v1/crm/opportunities/:id"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "PATCH",
+    "subPath": "/opportunities/:id",
+    "fullPath": "/api/v1/crm/opportunities/:id"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "POST",
+    "subPath": "/opportunities/:id/stage",
+    "fullPath": "/api/v1/crm/opportunities/:id/stage"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "POST",
+    "subPath": "/opportunities/:id/win",
+    "fullPath": "/api/v1/crm/opportunities/:id/win"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "POST",
+    "subPath": "/opportunities/:id/loss",
+    "fullPath": "/api/v1/crm/opportunities/:id/loss"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "GET",
+    "subPath": "/proposals",
+    "fullPath": "/api/v1/crm/proposals"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "POST",
+    "subPath": "/proposals",
+    "fullPath": "/api/v1/crm/proposals"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "POST",
+    "subPath": "/proposals/:id/send",
+    "fullPath": "/api/v1/crm/proposals/:id/send"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "GET",
+    "subPath": "/follow-ups",
+    "fullPath": "/api/v1/crm/follow-ups"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "POST",
+    "subPath": "/follow-ups/:id/complete",
+    "fullPath": "/api/v1/crm/follow-ups/:id/complete"
+  },
+  {
+    "file": "crm.routes.ts",
+    "method": "GET",
+    "subPath": "/clients",
+    "fullPath": "/api/v1/crm/clients"
+  },
+  {
+    "file": "cron.routes.ts",
+    "method": "GET",
+    "subPath": "/close-attendance",
+    "fullPath": "/api/v1/cron/close-attendance"
+  },
+  {
+    "file": "cron.routes.ts",
+    "method": "POST",
+    "subPath": "/close-attendance",
+    "fullPath": "/api/v1/cron/close-attendance"
+  },
+  {
+    "file": "cron.routes.ts",
+    "method": "GET",
+    "subPath": "/reminders",
+    "fullPath": "/api/v1/cron/reminders"
+  },
+  {
+    "file": "cron.routes.ts",
+    "method": "POST",
+    "subPath": "/reminders",
+    "fullPath": "/api/v1/cron/reminders"
+  },
+  {
+    "file": "cron.routes.ts",
+    "method": "GET",
+    "subPath": "/cleanup-users",
+    "fullPath": "/api/v1/cron/cleanup-users"
+  },
+  {
+    "file": "cron.routes.ts",
+    "method": "POST",
+    "subPath": "/cleanup-users",
+    "fullPath": "/api/v1/cron/cleanup-users"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/dashboard",
+    "fullPath": "/api/v1/employee/dashboard"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/attendance",
+    "fullPath": "/api/v1/employee/attendance"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "POST",
+    "subPath": "/attendance",
+    "fullPath": "/api/v1/employee/attendance"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "POST",
+    "subPath": "/attendance/regularize",
+    "fullPath": "/api/v1/employee/attendance/regularize"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/tasks",
+    "fullPath": "/api/v1/employee/tasks"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "PATCH",
+    "subPath": "/tasks/:id",
+    "fullPath": "/api/v1/employee/tasks/:id"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/work-reports",
+    "fullPath": "/api/v1/employee/work-reports"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "POST",
+    "subPath": "/work-reports",
+    "fullPath": "/api/v1/employee/work-reports"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/leave",
+    "fullPath": "/api/v1/employee/leave"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "POST",
+    "subPath": "/leave",
+    "fullPath": "/api/v1/employee/leave"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "DELETE",
+    "subPath": "/leave/:id",
+    "fullPath": "/api/v1/employee/leave/:id"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/certificates",
+    "fullPath": "/api/v1/employee/certificates"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/certificates/:id/download",
+    "fullPath": "/api/v1/employee/certificates/:id/download"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/announcements",
+    "fullPath": "/api/v1/employee/announcements"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "POST",
+    "subPath": "/announcements/read",
+    "fullPath": "/api/v1/employee/announcements/read"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/documents",
+    "fullPath": "/api/v1/employee/documents"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "POST",
+    "subPath": "/documents/acknowledge",
+    "fullPath": "/api/v1/employee/documents/acknowledge"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/me",
+    "fullPath": "/api/v1/employee/me"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/profile",
+    "fullPath": "/api/v1/employee/profile"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "PATCH",
+    "subPath": "/profile",
+    "fullPath": "/api/v1/employee/profile"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "POST",
+    "subPath": "/profile/password",
+    "fullPath": "/api/v1/employee/profile/password"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/notifications",
+    "fullPath": "/api/v1/employee/notifications"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "PATCH",
+    "subPath": "/notifications/:id/read",
+    "fullPath": "/api/v1/employee/notifications/:id/read"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/support",
+    "fullPath": "/api/v1/employee/support"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "POST",
+    "subPath": "/support",
+    "fullPath": "/api/v1/employee/support"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "POST",
+    "subPath": "/support/reply",
+    "fullPath": "/api/v1/employee/support/reply"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/calendar",
+    "fullPath": "/api/v1/employee/calendar"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/projects",
+    "fullPath": "/api/v1/employee/projects"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/onboarding",
+    "fullPath": "/api/v1/employee/onboarding"
+  },
+  {
+    "file": "employee.routes.ts",
+    "method": "GET",
+    "subPath": "/settings",
+    "fullPath": "/api/v1/employee/settings"
+  },
+  {
+    "file": "index.ts",
+    "method": "GET",
+    "subPath": "/openapi.json",
+    "fullPath": "/api/v1/openapi.json"
+  },
+  {
+    "file": "index.ts",
+    "method": "GET",
+    "subPath": "/go/:slug",
+    "fullPath": "/api/v1/go/:slug"
+  },
+  {
+    "file": "index.ts",
+    "method": "POST",
+    "subPath": "/documents/:id/archive",
+    "fullPath": "/api/v1/documents/:id/archive"
+  },
+  {
+    "file": "mobile.routes.ts",
+    "method": "GET",
+    "subPath": "/config",
+    "fullPath": "/api/v1/mobile/config"
+  },
+  {
+    "file": "mobile.routes.ts",
+    "method": "GET",
+    "subPath": "/bootstrap",
+    "fullPath": "/api/v1/mobile/bootstrap"
+  },
+  {
+    "file": "mobile.routes.ts",
+    "method": "POST",
+    "subPath": "/device-token",
+    "fullPath": "/api/v1/mobile/device-token"
+  },
+  {
+    "file": "mobile.routes.ts",
+    "method": "DELETE",
+    "subPath": "/device-token",
+    "fullPath": "/api/v1/mobile/device-token"
+  },
+  {
+    "file": "mobile.routes.ts",
+    "method": "POST",
+    "subPath": "/uploads/presign",
+    "fullPath": "/api/v1/mobile/uploads/presign"
+  },
+  {
+    "file": "mobile.routes.ts",
+    "method": "PUT",
+    "subPath": "/uploads/direct",
+    "fullPath": "/api/v1/mobile/uploads/direct"
+  },
+  {
+    "file": "mobile.routes.ts",
+    "method": "GET",
+    "subPath": "/sessions",
+    "fullPath": "/api/v1/mobile/sessions"
+  },
+  {
+    "file": "mobile.routes.ts",
+    "method": "DELETE",
+    "subPath": "/sessions/:id",
+    "fullPath": "/api/v1/mobile/sessions/:id"
+  },
+  {
+    "file": "mobile.routes.ts",
+    "method": "POST",
+    "subPath": "/sessions/revoke-all",
+    "fullPath": "/api/v1/mobile/sessions/revoke-all"
+  },
+  {
+    "file": "mobile.routes.ts",
+    "method": "GET",
+    "subPath": "/notifications",
+    "fullPath": "/api/v1/mobile/notifications"
+  },
+  {
+    "file": "mobile.routes.ts",
+    "method": "PATCH",
+    "subPath": "/notifications/read-all",
+    "fullPath": "/api/v1/mobile/notifications/read-all"
+  },
+  {
+    "file": "mobile.routes.ts",
+    "method": "GET",
+    "subPath": "/sync/meta",
+    "fullPath": "/api/v1/mobile/sync/meta"
+  },
+  {
+    "file": "public.blog.routes.ts",
+    "method": "GET",
+    "subPath": "/blog/sitemap-slugs",
+    "fullPath": "/api/v1/public/blog/sitemap-slugs"
+  },
+  {
+    "file": "public.blog.routes.ts",
+    "method": "GET",
+    "subPath": "/blog",
+    "fullPath": "/api/v1/public/blog"
+  },
+  {
+    "file": "public.blog.routes.ts",
+    "method": "GET",
+    "subPath": "/blog/:slug",
+    "fullPath": "/api/v1/public/blog/:slug"
+  },
+  {
+    "file": "public.blog.routes.ts",
+    "method": "GET",
+    "subPath": "/affiliates",
+    "fullPath": "/api/v1/public/affiliates"
+  },
+  {
+    "file": "public.blog.routes.ts",
+    "method": "GET",
+    "subPath": "/go/:slug",
+    "fullPath": "/api/v1/public/go/:slug"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "GET",
+    "subPath": "/reviews",
+    "fullPath": "/api/v1/public/reviews"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "POST",
+    "subPath": "/reviews",
+    "fullPath": "/api/v1/public/reviews"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "POST",
+    "subPath": "/leads",
+    "fullPath": "/api/v1/public/leads"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "POST",
+    "subPath": "/project-requests",
+    "fullPath": "/api/v1/public/project-requests"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "GET",
+    "subPath": "/referral/validate",
+    "fullPath": "/api/v1/public/referral/validate"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "GET",
+    "subPath": "/login-posters",
+    "fullPath": "/api/v1/public/login-posters"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "POST",
+    "subPath": "/privacy-requests",
+    "fullPath": "/api/v1/public/privacy-requests"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "GET",
+    "subPath": "/legal/policies",
+    "fullPath": "/api/v1/public/legal/policies"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "GET",
+    "subPath": "/legal/policies/:slug",
+    "fullPath": "/api/v1/public/legal/policies/:slug"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "POST",
+    "subPath": "/consent",
+    "fullPath": "/api/v1/public/consent"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "GET",
+    "subPath": "/content/faqs",
+    "fullPath": "/api/v1/public/content/faqs"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "GET",
+    "subPath": "/careers/jobs",
+    "fullPath": "/api/v1/public/careers/jobs"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "GET",
+    "subPath": "/careers/jobs/:slug",
+    "fullPath": "/api/v1/public/careers/jobs/:slug"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "GET",
+    "subPath": "/careers/settings",
+    "fullPath": "/api/v1/public/careers/settings"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "POST",
+    "subPath": "/business-partner/applications",
+    "fullPath": "/api/v1/public/business-partner/applications"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "GET",
+    "subPath": "/business-partner/applications/status",
+    "fullPath": "/api/v1/public/business-partner/applications/status"
+  },
+  {
+    "file": "public.routes.ts",
+    "method": "GET",
+    "subPath": "/business-partner/applications/verify",
+    "fullPath": "/api/v1/public/business-partner/applications/verify"
+  },
+  {
+    "file": "team-chat.routes.ts",
+    "method": "GET",
+    "subPath": "/directory",
+    "fullPath": "/api/v1/team-chat/directory"
+  },
+  {
+    "file": "team-chat.routes.ts",
+    "method": "GET",
+    "subPath": "/conversations",
+    "fullPath": "/api/v1/team-chat/conversations"
+  },
+  {
+    "file": "team-chat.routes.ts",
+    "method": "POST",
+    "subPath": "/conversations",
+    "fullPath": "/api/v1/team-chat/conversations"
+  },
+  {
+    "file": "team-chat.routes.ts",
+    "method": "GET",
+    "subPath": "/conversations/:id/messages",
+    "fullPath": "/api/v1/team-chat/conversations/:id/messages"
+  },
+  {
+    "file": "team-chat.routes.ts",
+    "method": "POST",
+    "subPath": "/conversations/:id/messages",
+    "fullPath": "/api/v1/team-chat/conversations/:id/messages"
+  },
+  {
+    "file": "app.ts",
+    "method": "GET",
+    "subPath": "/health",
+    "fullPath": "/health"
+  },
+  {
+    "file": "app.ts",
+    "method": "GET",
+    "subPath": "/",
+    "fullPath": "/"
+  }
+]

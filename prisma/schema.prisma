@@ -1,0 +1,3000 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id                String             @id @default(cuid())
+  name              String
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  users             User[]
+  portfolioProjects PortfolioProject[]
+  jobPostings       JobPosting[]
+  departments       Department[]
+}
+
+model Department {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  code        String   @unique
+  description String?
+  status      String   @default("ACTIVE") // ACTIVE, INACTIVE
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  managerId   String?
+  manager     User?    @relation("DepartmentPrimaryManager", fields: [managerId], references: [id], onDelete: SetNull)
+
+  managers    DepartmentManager[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
+  @@index([managerId])
+  @@index([organizationId])
+}
+
+model DepartmentManager {
+  id           String     @id @default(cuid())
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isPrimary    Boolean    @default(false)
+  assignedAt   DateTime   @default(now())
+
+  @@unique([departmentId, userId])
+  @@index([userId])
+  @@index([departmentId])
+}
+
+
+model User {
+  createdCommissionRules CommissionRule[] @relation("CommissionRuleCreator")
+  approvedCommissions    Commission[]     @relation("CommissionApprover")
+  paidCommissions        Commission[]     @relation("CommissionPayer")
+  id                     String           @id @default(cuid())
+  email                  String           @unique
+  name                   String
+  passwordHash           String
+  phone                  String?
+  avatarUrl              String?
+  employeeId             String?          @unique
+  department             String?
+  designation            String?
+  address                String?
+  emergencyContact       String?
+  status                 String           @default("ACTIVE")
+  inactiveAt             DateTime?
+  requiredDailyMinutes   Int              @default(480)
+  joiningDate            DateTime         @default(now())
+
+  mustChangePassword     Boolean          @default(false)
+  activationToken        String?
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  sessions       Session[]
+  auditLogs      AuditLog[]
+
+  // Roles and Permissions
+  userRoles UserRole[]
+
+  // Phase 2: Employee Portal Relations
+  attendances             Attendance[]
+  tasks                   Task[]
+  taskComments            TaskComment[]
+  workReports             WorkReport[]
+  leaveRequests           LeaveRequest[]
+  regularizations         RegularizationRequest[]
+  reviewedRegularizations RegularizationRequest[] @relation("RegularizationReviewer")
+  notifications           Notification[]
+  uploadedDocs            Document[]              @relation("DocumentUploader")
+  projectMembers          ProjectMember[]
+  partnerProjectMembers   PartnerProjectMember[]
+  qaIssuesReported        QaIssue[]               @relation("QaIssueReporter")
+  qaIssuesAssigned        QaIssue[]               @relation("QaIssueAssignee")
+
+  // Phase 4: Executive Relations
+  executiveProfile   ExecutiveProfile?
+  requestedApprovals ApprovalRequest[] @relation("ApprovalRequester")
+  decidedApprovals   ApprovalRequest[] @relation("ApprovalDecider")
+  securityEvents     SecurityEvent[]
+
+  // Phase 6: Shared System Relations
+  reminders            Reminder[]
+  createdAutomations   AutomationWorkflow[]
+  userPreference       UserPreference?
+  activities           Activity[]           @relation("ActivityActor")
+  createdAnnouncements Announcement[]       @relation("AnnouncementCreator")
+  uploadedDocVersions  DocumentVersion[]    @relation("VersionUploader")
+  documentPermissions  DocumentPermission[] @relation("UserDocumentPermissions")
+
+  // Phase 5: CRM Relations
+  ownedLeads               Lead[]              @relation("LeadOwner")
+  qualifiedLeads           Lead[]              @relation("LeadQualifier")
+  convertedLeads           Lead[]              @relation("LeadConverter")
+  leadActivities           LeadActivity[]      @relation("ActivityActor")
+  assignedFollowUps        FollowUp[]          @relation("FollowUpAssignee")
+  ownedOpportunities       Opportunity[]       @relation("OpportunityOwner")
+  createdProposals         Proposal[]          @relation("ProposalCreator")
+  knowledgeCreated         KnowledgeDocument[] @relation("KnowledgeCreator")
+  knowledgeUpdated         KnowledgeDocument[] @relation("KnowledgeUpdater")
+  ownedClients             CrmClient[]         @relation("ClientOwner")
+  createdPortfolioProjects PortfolioProject[]  @relation("PortfolioCreator")
+  createdLibraryProjects   ProjectLibraryItem[] @relation("ProjectLibraryCreator")
+  updatedLibraryProjects   ProjectLibraryItem[] @relation("ProjectLibraryUpdater")
+  leadNotes                LeadNote[]          @relation("LeadNoteAuthor")
+  leadMeetings             LeadMeeting[]       @relation("LeadMeetingCreator")
+
+  // Department Management Relations
+  managedDepartments           Department[]        @relation("DepartmentPrimaryManager")
+  departmentManagerAssignments DepartmentManager[]
+
+  // Broker Relations
+  brokerProfile BrokerProfile?
+
+  // Partner System Relations
+  uploadedPartnerDocuments PartnerDocument[] @relation("PartnerDocumentUploader")
+  paymentSettingsUpdated   PaymentSettings[] @relation("PaymentSettingsUpdater")
+
+  // Business Partner Application Relations
+  reviewedApplications       BusinessPartnerApplication[] @relation("ApplicationReviewer")
+  createdApplicationMeetings ApplicationMeeting[]         @relation("ApplicationMeetingCreator")
+  changedApplicationStatuses ApplicationStatusHistory[]     @relation("ApplicationStatusChanger")
+
+  loginPagePosters LoginPagePoster[] @relation("PosterCreator")
+
+  // Careers & Recruitment Relations
+  createdJobPostings      JobPosting[]         @relation("JobCreator")
+  reviewedJobApplications CareerApplication[]  @relation("ApplicationReviewerUser")
+  updatedCareersSettings  CareersPageSetting[] @relation("CareersSettingUpdater")
+
+  // Step 4: Website Content Management Relations
+  websiteSettingsUpdated WebsiteSetting[]  @relation("WebsiteSettingUpdater")
+  createdFaqs            WebsiteFaq[]      @relation("FaqCreator")
+  createdServices        WebsiteService[]  @relation("ServiceCreator")
+  createdIndustries      WebsiteIndustry[] @relation("IndustryCreator")
+  createdArticles        WebsiteArticle[]  @relation("ArticleCreator")
+  blogPosts              BlogPost[]        @relation("BlogPostAuthor")
+
+  // Core Client Management Relations
+  createdClients         Client[]          @relation("ClientCreatedBy")
+  clientNotes            ClientNote[]      @relation("ClientNoteAuthor")
+  createdPaymentRequests PaymentRequest[]  @relation("PaymentRequestCreatedBy")
+  cashReceivedPaymentRequests PaymentRequest[] @relation("CashPaymentReceivedBy")
+  partnerAccount         Partner?          @relation("PartnerUserAccount")
+  reviewedReferrals      Referral[]        @relation("ReferralReviewer")
+  createdMediaAssets     MediaAsset[]      @relation("MediaCreator")
+  clientAccount          Client?           @relation("ClientUserAccount")
+  crmClientAccount       CrmClient?        @relation("CrmClientUserAccount")
+  clientProjects         Project[]         @relation("ClientUserProjects")
+
+  // Internal Team Chat Relations
+  teamMemberships  TeamConversationMember[]
+  sentTeamMessages TeamMessage[]            @relation("SentTeamMessages")
+
+  // Legal & Privacy Relations
+  publishedPolicies        LegalPolicy[]    @relation("PolicyPublisher")
+  assignedPrivacyRequests  PrivacyRequest[] @relation("PrivacyRequestAssignee")
+  emailChangeRequests      EmailChangeRequest[] @relation("UserEmailChangeRequests")
+
+  // Employee Portal Enhanced Relations
+  leaveBalances            LeaveBalance[]          @relation("UserLeaveBalances")
+  approvedLeaves           LeaveRequest[]          @relation("LeaveApprovals")
+  supportTickets           SupportTicket[]         @relation("UserSupportTickets")
+  assignedSupportTickets   SupportTicket[]         @relation("AssignedSupportTickets")
+  supportTicketReplies     SupportTicketReply[]    @relation("UserSupportTicketReplies")
+  announcementReads        AnnouncementRead[]
+  documentAcknowledgments  DocumentAcknowledgment[]
+
+  // Employee Certificates
+  certificates             EmployeeCertificate[]   @relation("UserCertificates")
+  issuedCertificates       EmployeeCertificate[]   @relation("IssuedCertificates")
+
+  // Mobile Native App Relations
+  deviceTokens             DeviceToken[]
+  refreshTokens            RefreshToken[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model BrokerProfile {
+  commissions  Commission[]
+  id           String       @id @default(cuid())
+  userId       String       @unique
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  referralCode String?      @unique
+  partnerId    String?      @unique
+
+  companyName String?
+  designation String?
+  whatsapp    String?
+  city        String?
+  state       String?
+  country     String?
+  website     String?
+
+  // Relations
+  partnerDocuments PartnerDocument[]
+  partnerProjects  PartnerProject[]
+  directProjects   Project[]         @relation("BrokerDirectProjects")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([referralCode])
+}
+
+// Confirmed Project Onboarding submitted by Broker client via /project/start/[referralCode]
+model PartnerProject {
+  commission      Commission?
+  id              String        @id @default(cuid())
+  projectCode     String        @unique
+  brokerProfileId String?
+  brokerProfile   BrokerProfile? @relation(fields: [brokerProfileId], references: [id], onDelete: SetNull)
+
+  // Client details (collected from public form — never trust from browser)
+  clientName        String
+  clientEmail       String
+  clientPhone       String
+  clientWhatsapp    String?
+  clientDesignation String?
+
+  // Company details
+  companyName     String
+  industry        String
+  businessAddress String?
+  city            String
+  state           String
+  country         String
+  website         String?
+  companySize     String?
+  gstNumber       String?
+  regNumber       String?
+
+  // Project details
+  projectName            String
+  requiredService        String
+  detailedRequirement    String  @db.Text
+  expectedTimeline       String
+  projectBudget          String
+  finalProjectValue      Float?
+  additionalRequirements String?
+
+  // Primary contact
+  contactPerson String?
+  contactEmail  String?
+  contactPhone  String?
+
+  // Status
+  status String @default("PROJECT_REQUESTED")
+  // PROJECT_REQUESTED, REVIEWING, DISCUSSION, PROPOSAL_SENT, NEGOTIATION,
+  // CONTRACT_SENT, CONTRACT_SIGNED, PAYMENT_PENDING, PAYMENT_SUBMITTED,
+  // PAYMENT_VERIFICATION, PROJECT_CONFIRMED, 
+  // TECHNICAL_REVIEW, TECHNICAL_APPROVED, APPROVED, IN_PROGRESS, COMPLETED,
+  // CANCELLED, REJECTED
+
+  // Internal notes (admin only — never sent to broker)
+  adminNotes String?
+
+  // Phase 9: Technical Review
+  technicalReviewStatus String?   // PENDING, IN_REVIEW, CLARIFICATION_REQUIRED, APPROVED
+  technicalReviewedById  String?
+  technicalReviewedAt    DateTime?
+  technicalNotes         String?  @db.Text
+
+  // Phase 9: Project Approval
+  approvedById String?
+  approvedAt   DateTime?
+
+  // Phase 9: Project Start
+  startedAt   DateTime?
+  startedById String?
+
+  // Phase 9: Project Owner
+  projectOwnerId String?
+
+  // Phase 9: Client Account Link
+  clientUserId String? @unique
+
+  // Phase 10: Client Portal fields
+  expectedDeliveryDate DateTime?
+  progressPercentage   Int     @default(0)
+
+  // Phase 11: Execution & Completion fields
+  qaStatus        String?   // INTERNAL_QA, UAT_READY, UAT_IN_PROGRESS, UAT_APPROVED, UAT_REJECTED
+  deliveredAt     DateTime?
+  completedAt     DateTime?
+  completedById   String?
+
+  // Relations
+  contract        PartnerContract?
+  payment         PartnerPayment?
+  documents       PartnerDocument[]
+  milestones      PartnerProjectMilestone[]
+  tasks           Task[]                    @relation("PartnerProjectTasks")
+  qaIssues        QaIssue[]                 @relation("PartnerProjectQaIssues")
+  team            PartnerProjectMember[]
+  contracts       Contract[]                @relation("PartnerProjectContracts")
+  paymentRequests PaymentRequest[]          @relation("PartnerProjectPaymentRequests")
+
+  // Linked to existing CRM Lead/Opportunity if converted
+  leadId        String? @unique
+  convertedFromLead Lead? @relation("LeadToProject", fields: [leadId], references: [id], onDelete: SetNull)
+  opportunityId String? @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([brokerProfileId])
+  @@index([status])
+  @@index([projectCode])
+}
+
+model PartnerProjectMilestone {
+  id               String   @id @default(cuid())
+  partnerProjectId String
+  partnerProject   PartnerProject @relation(fields: [partnerProjectId], references: [id], onDelete: Cascade)
+  
+  title            String
+  description      String?
+  status           String   @default("NOT_STARTED") // NOT_STARTED, IN_PROGRESS, COMPLETED, ON_HOLD
+  
+  startDate        DateTime?
+  targetDate       DateTime?
+  completionDate   DateTime?
+  
+  order            Int      @default(0)
+  
+  isClientVisible  Boolean  @default(true) // BP-1005 rule: explicit visibility
+
+  paymentRequests  PaymentRequest[] @relation("PartnerMilestonePaymentRequests")
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([partnerProjectId])
+}
+
+model PartnerProjectMember {
+  partnerProjectId String
+  userId           String
+  role             String @default("MEMBER") // LEAD, DEVELOPER, DESIGNER, QA
+
+  partnerProject   PartnerProject @relation(fields: [partnerProjectId], references: [id], onDelete: Cascade)
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([partnerProjectId, userId])
+}
+
+model QaIssue {
+  id               String   @id @default(cuid())
+  partnerProjectId String?
+  partnerProject   PartnerProject? @relation("PartnerProjectQaIssues", fields: [partnerProjectId], references: [id], onDelete: Cascade)
+
+  projectId        String?
+  project          Project?        @relation("ProjectQaIssues", fields: [projectId], references: [id], onDelete: Cascade)
+
+  title            String
+  description      String   @db.Text
+  status           String   @default("OPEN") // OPEN, IN_PROGRESS, FIXED, RETEST, PASSED, FAILED, CLOSED
+  severity         String   @default("MEDIUM") // LOW, MEDIUM, HIGH, CRITICAL
+
+  reporterId       String
+  reporter         User     @relation("QaIssueReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+
+  assignedToId     String?
+  assignedTo       User?    @relation("QaIssueAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  resolvedAt       DateTime?
+  resolutionNotes  String?  @db.Text
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([partnerProjectId])
+  @@index([projectId])
+  @@index([status])
+}
+
+// Documents shared by Admin/Founder to Brokers
+model PartnerDocument {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  fileUrl     String
+  storageKey  String?
+  mimeType    String?
+  sizeBytes   Int?
+  category    String    @default("GENERAL")
+  // GENERAL, COMPANY_INFO, PARTNER_GUIDELINES, MARKETING, PRICING, SERVICE_INFO, CONTRACT, PROJECT_DOCS, IMPORTANT_NOTICE, CLIENT_DELIVERABLE, CLIENT_REPORT
+  isImportant Boolean   @default(false)
+  isClientVisible Boolean @default(false) // Phase 10: controls Client Portal visibility
+  expiresAt   DateTime?
+
+  // Who uploaded
+  uploadedById String
+  uploadedBy   User   @relation("PartnerDocumentUploader", fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  // Targeting: if brokerProfileId is null → shared with ALL brokers
+  brokerProfileId String?
+  brokerProfile   BrokerProfile? @relation(fields: [brokerProfileId], references: [id], onDelete: Cascade)
+
+  // Optionally linked to a specific project
+  partnerProjectId String?
+  partnerProject   PartnerProject? @relation(fields: [partnerProjectId], references: [id], onDelete: SetNull)
+
+  isRead Boolean   @default(false)
+  readAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([brokerProfileId])
+  @@index([partnerProjectId])
+  @@index([category])
+}
+
+// Contract root for a confirmed project
+model PartnerContract {
+  id               String         @id @default(cuid())
+  partnerProjectId String         @unique
+  partnerProject   PartnerProject @relation(fields: [partnerProjectId], references: [id], onDelete: Cascade)
+  
+  status           String         @default("SENT") // LATEST status: NOT_SENT, SENT, DOWNLOADED, SIGNED, UNDER_REVIEW, VERIFIED, REJECTED, REUPLOAD_REQUIRED
+  
+  versions         PartnerContractVersion[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Contract Version / Historical Evidence
+model PartnerContractVersion {
+  id                String          @id @default(cuid())
+  partnerContractId String
+  partnerContract   PartnerContract @relation(fields: [partnerContractId], references: [id], onDelete: Cascade)
+  
+  versionNumber     Int
+
+  // Sent contract (by Admin/Founder)
+  contractName        String
+  contractDescription String?
+  contractFileUrl     String
+  contractStorageKey  String?
+  sentAt              DateTime @default(now())
+  sentById            String
+
+  // Signed contract (uploaded by Broker/client)
+  signedFileUrl    String?
+  signedStorageKey String?
+  stampFileUrl     String?
+  stampStorageKey  String?
+  signedAt         DateTime?
+  signingConfirmed Boolean   @default(false)
+
+  // Admin verification for this specific version
+  status          String    @default("SENT")
+  // SENT, DOWNLOADED, SIGNED, UNDER_REVIEW, VERIFIED, REJECTED, REUPLOAD_REQUIRED, SUPERSEDED
+  verifiedAt      DateTime?
+  verifiedById    String?
+  rejectionReason String?
+  rejectedAt      DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([partnerContractId])
+  @@index([status])
+}
+
+// Payment for a confirmed project
+model PartnerPayment {
+  id               String         @id @default(cuid())
+  partnerProjectId String         @unique
+  partnerProject   PartnerProject @relation(fields: [partnerProjectId], references: [id], onDelete: Cascade)
+
+  // Calculated amounts
+  projectPrice      Float
+  advancePercentage Int    @default(40)
+  advanceAmount     Float
+  remainingAmount   Float
+  currency          String @default("INR")
+
+  // Payment settings snapshot at time of payment request (versioning)
+  paymentSettingsSnapshot Json?
+
+  // Proof submitted by Broker/client
+  paymentMethod   String? // BANK | UPI
+  amountPaid      Float?
+  transactionId   String?
+  paymentDate     DateTime?
+  proofFileUrl    String?
+  proofStorageKey String?
+  additionalNotes String?
+
+  // Status
+  status String @default("PENDING")
+  // PENDING, SUBMITTED, UNDER_REVIEW, VERIFIED, REJECTED
+
+  verifiedAt      DateTime?
+  verifiedById    String?
+  rejectionReason String?
+  rejectedAt      DateTime?
+
+  submittedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+// Payment Settings (bank + UPI), versioned via snapshot on payment creation
+model PaymentSettings {
+  id       String  @id @default(cuid())
+  type     String // BANK | UPI
+  isActive Boolean @default(true)
+
+  // Bank details
+  accountHolderName String?
+  bankName          String?
+  accountNumber     String?
+  ifscCode          String?
+  branch            String?
+  accountType       String? // SAVINGS | CURRENT
+
+  // UPI details
+  upiId     String?
+  upiName   String?
+  qrCodeUrl String?
+
+  updatedById String?
+  updatedBy   User?   @relation("PaymentSettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([type, isActive])
+}
+
+model Role {
+  id          String  @id @default(cuid())
+  name        String  @unique
+  description String?
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Permission {
+  id          String  @id @default(cuid())
+  name        String  @unique // e.g., "users:read", "users:write"
+  description String?
+
+  rolePermissions RolePermission[]
+
+  createdAt DateTime @default(now())
+}
+
+model UserRole {
+  userId String
+  roleId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  resource  String
+  details   Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+}
+
+// -----------------------------------------------------------------------------
+// PHASE 2: EMPLOYEE PORTAL MODELS
+// -----------------------------------------------------------------------------
+
+model Attendance {
+  id                   String    @id @default(cuid())
+  userId               String
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date                 DateTime  @db.Date
+  checkInAt            DateTime
+  checkOutAt           DateTime?
+  grossMinutes         Int?      @default(0)
+  breakMinutes         Int?      @default(0)
+  netMinutes           Int?      @default(0)
+  totalMinutes         Int? // Legacy alias for netMinutes
+  requiredDailyMinutes Int?      @default(480)
+  remainingMinutes     Int?      @default(0)
+  lateMinutes          Int?      @default(0)
+  earlyExitMinutes     Int?      @default(0)
+  isLate               Boolean   @default(false)
+  isEarlyExit          Boolean   @default(false)
+  status               String    @default("PRESENT") // PRESENT, HALF_DAY, LATE, NOT_STARTED, IN_PROGRESS, COMPLETE, INCOMPLETE, ABSENT, ON_LEAVE, HOLIDAY, WEEKLY_OFF, MISSED_CHECKOUT
+  completionStatus     String    @default("INCOMPLETE") // COMPLETE, INCOMPLETE, ON_LEAVE, HOLIDAY, WEEKLY_OFF, HALF_DAY, MISSED_CHECKOUT
+  emailAlertSent       Boolean   @default(false)
+  notes                String?
+
+  // Stale checkout & regularization tracking
+  autoClosedAt         DateTime?
+  regularizedAt        DateTime?
+  regularizedById      String?
+
+  breaks         AttendanceBreak[]
+  regularization RegularizationRequest?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date]) // Prevent duplicate attendance for the same day
+  @@index([userId])
+  @@index([date])
+  @@index([status])
+  @@index([status, date])
+  @@index([completionStatus])
+}
+
+model AttendanceBreak {
+  id              String     @id @default(cuid())
+  attendanceId    String
+  attendance      Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+  startTime       DateTime
+  endTime         DateTime?
+  durationMinutes Int?       @default(0)
+  type            String     @default("LUNCH") // LUNCH, TEA, PERSONAL, SHORT_BREAK, OTHER
+  notes           String?
+  isAutoClosed    Boolean    @default(false)
+  autoClosedAt    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([attendanceId])
+}
+
+model AttendancePolicy {
+  id                        String  @id @default(cuid())
+  workWindowStart           String  @default("08:00") // 08:00 AM
+  workWindowEnd             String  @default("19:00") // 07:00 PM
+  defaultRequiredMinutes    Int     @default(480) // 8 Hours = 480 Mins
+  graceMinutes              Int     @default(15)
+  cutoffTime                String  @default("19:00") // 07:00 PM
+  weeklyOffDays             Json? // e.g. [0, 6] (Sunday, Saturday)
+  enableIncompleteAlerts    Boolean @default(true)
+  allowRemoteRegularization Boolean @default(true)
+  missedCheckoutHoursPolicy String  @default("NOT_COUNTED") // NOT_COUNTED, STANDARD_HOURS, SHIFT_HOURS
+  updatedById               String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model RegularizationRequest {
+  id                String      @id @default(cuid())
+  attendanceId      String?     @unique
+  attendance        Attendance? @relation(fields: [attendanceId], references: [id], onDelete: SetNull)
+  userId            String
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date              DateTime    @db.Date
+  requestedCheckIn  DateTime
+  requestedCheckOut DateTime
+  requestedBreaks   Json?
+  reason            String
+  status            String      @default("PENDING") // PENDING, APPROVED, REJECTED, CANCELLED
+  reviewedById      String?
+  reviewedBy        User?       @relation("RegularizationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewNotes       String?
+  reviewedAt        DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([date])
+}
+
+model Holiday {
+  id                String    @id @default(cuid())
+  name              String
+  date              DateTime  @db.Date
+  isOptional        Boolean   @default(false)
+  description       String?
+  category          String    @default("PUBLIC_HOLIDAY") // PUBLIC_HOLIDAY, COMPANY_HOLIDAY, OPTIONAL_HOLIDAY, FESTIVAL_OR_OBSERVANCE
+  isCompanyHoliday  Boolean   @default(true) // Whether it is an approved day-off for the company
+  source            String    @default("MANUAL") // MANUAL, GOOGLE_CALENDAR, GOVT_IMPORT
+  sourceEventId     String?
+  country           String    @default("IN")
+  state             String?
+  allDay            Boolean   @default(true)
+  year              Int?
+  createdById       String?
+  lastSyncAt        DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([date, name])
+  @@index([date])
+  @@index([year])
+  @@index([category])
+  @@index([isCompanyHoliday])
+  @@index([sourceEventId])
+}
+
+model Task {
+  id           String    @id @default(cuid())
+  title        String
+  description  String?
+  projectId    String?
+  project      Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  partnerProjectId String?
+  partnerProject   PartnerProject? @relation("PartnerProjectTasks", fields: [partnerProjectId], references: [id], onDelete: SetNull)
+
+  milestoneId  String?
+  milestone    ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  priority     String    @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  status       String    @default("TODO") // TODO, IN_PROGRESS, BLOCKED, COMPLETED
+  dueDate      DateTime?
+  assignedDate DateTime  @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  comments TaskComment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([projectId])
+  @@index([milestoneId])
+  @@index([status])
+  @@index([userId, dueDate])
+}
+
+model TaskComment {
+  id      String @id @default(cuid())
+  content String
+
+  taskId String
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([taskId])
+  @@index([userId])
+}
+
+model WorkReport {
+  id     String   @id @default(cuid())
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date   DateTime @db.Date
+
+  summary        String
+  tasksCompleted String?
+  workPerformed  String
+  challenges     String?
+  nextSteps      String?
+  hoursWorked    Float?
+
+  status String @default("SUBMITTED") // SUBMITTED, REVIEWED
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@index([userId])
+  @@index([date])
+}
+
+model LeaveRequest {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  leaveType String // SICK, CASUAL, ANNUAL, UNPAID, REMOTE
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  reason    String
+
+  isHalfDay   Boolean @default(false)
+  halfDayType String? // FIRST_HALF, SECOND_HALF
+
+  status          String    @default("PENDING") // PENDING, APPROVED, REJECTED, CANCELLED
+  approvedById    String?
+  approvedBy      User?     @relation("LeaveApprovals", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt      DateTime?
+  rejectionReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([userId, startDate])
+}
+
+model Notification {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type       String // TASK_ASSIGNED, TASK_UPDATED, LEAVE_UPDATED, WORK_REPORT_REVIEWED, NEW_LEAD, FOLLOW_UP_DUE, PROPOSAL_UPDATED, ANNOUNCEMENT, DOCUMENT_SHARED, SECURITY_EVENT, SYSTEM_EVENT
+  title      String
+  message    String
+  isRead     Boolean   @default(false)
+  readAt     DateTime?
+  link       String? // Optional URL to redirect to
+  entityType String?
+  entityId   String?
+  priority   String    @default("NORMAL") // LOW, NORMAL, HIGH, URGENT
+  dedupKey   String?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([userId, isRead])
+  @@index([userId, createdAt])
+  @@index([dedupKey])
+}
+
+model Announcement {
+  id            String    @id @default(cuid())
+  title         String
+  content       String
+  priority      String    @default("NORMAL") // LOW, NORMAL, HIGH, URGENT
+  status        String    @default("PUBLISHED") // DRAFT, SCHEDULED, PUBLISHED, ARCHIVED, EXPIRED
+  audienceType  String    @default("ALL") // ALL, DEPARTMENT, ROLE, PROJECT, USERS
+  audienceScope String? // department name, role name, project id, or json array
+  publishAt     DateTime  @default(now())
+  publishedAt   DateTime  @default(now())
+  expiresAt     DateTime?
+
+  reads AnnouncementRead[]
+
+  createdById String?
+  createdBy   User?   @relation("AnnouncementCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([publishedAt])
+  @@index([status])
+  @@index([audienceType])
+}
+
+model Document {
+  id              String  @id @default(cuid())
+  acknowledgments DocumentAcknowledgment[]
+  title           String
+  description     String?
+  category        String // COMPANY_POLICY, GUIDELINE, FORM, HR_DOCUMENT, PROJECT_DOCUMENT, CLIENT_DOCUMENT, TEMPLATE, INTERNAL_RESOURCE
+  fileUrl         String
+  storageKey      String?
+  mimeType        String?
+  size            Int?
+  visibility      String  @default("COMPANY") // COMPANY, DEPARTMENT, ROLE, PROJECT, PRIVATE, USERS
+  visibilityScope String?
+  currentVersion  Int     @default(1)
+  isArchived      Boolean @default(false)
+
+  uploadedById String
+  uploadedBy   User   @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  versions    DocumentVersion[]
+  permissions DocumentPermission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category])
+  @@index([visibility])
+  @@index([uploadedById])
+  @@index([isArchived])
+}
+
+// -----------------------------------------------------------------------------
+// CORE CLIENT & PROJECT MANAGEMENT MODULE
+// -----------------------------------------------------------------------------
+
+enum ClientSource {
+  WEBSITE_FORM
+  MANUAL_ADMIN
+  PARTNER_REFERRAL
+}
+
+enum ClientStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  ACTIVE
+  INACTIVE
+}
+
+enum ProjectStatus {
+  INQUIRY
+  PROPOSAL_SENT
+  CONTRACT_PENDING
+  CONTRACT_SIGNED
+  IN_PROGRESS
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum ServiceType {
+  WEB_DEV
+  MOBILE_APP
+  AI_SOLUTIONS
+  DIGITAL_MARKETING
+  SEO
+  CUSTOM_SOFTWARE
+  CLOUD_SOLUTIONS
+  UI_UX_DESIGN
+  WORKFLOW_AUTOMATION
+  ROBOTICS_IOT
+  OTHER
+}
+
+enum ContractStatus {
+  DRAFT
+  SENT
+  VIEWED
+  SIGNED
+  DECLINED
+  EXPIRED
+}
+
+enum SignatureMethod {
+  UPLOAD_SIGNED_COPY
+  E_SIGN_PROVIDER
+}
+
+enum EmailType {
+  INQUIRY_RECEIVED
+  CONTRACT_SENT
+  CONTRACT_SIGNED
+  PAYMENT_REQUEST
+  PAYMENT_RECEIVED
+  PROJECT_STATUS_UPDATE
+}
+
+enum PaymentRequestStatus {
+  PENDING
+  PAID
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentGateway {
+  RAZORPAY
+  STRIPE
+}
+
+enum PartnerStatus {
+  APPLIED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum ReferralStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  QUALIFIED
+  REJECTED
+  CONVERTED
+}
+
+enum CommissionStatus {
+  PENDING
+  APPROVED
+  PAID
+}
+
+model Client {
+  id              String              @id @default(cuid())
+  fullName        String
+  companyName     String?
+  email           String
+  phone           String
+  source          ClientSource
+  status          ClientStatus        @default(NEW)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  createdByUserId String?
+  createdByUser   User?               @relation("ClientCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  address         String?
+  gstNumber       String?
+
+  // Lifecycle & Portal Identity Fields
+  suspendedAt     DateTime?
+  suspendedById   String?
+  suspendReason   String?
+  archivedAt      DateTime?
+  archiveReason   String?
+  userId          String?             @unique
+  user            User?               @relation("ClientUserAccount", fields: [userId], references: [id], onDelete: SetNull)
+
+  projects        Project[]
+  notes           ClientNote[]
+  activityLogs    ClientActivityLog[]
+  emailLogs       EmailLog[]
+
+  @@index([email])
+  @@index([phone])
+  @@index([source])
+  @@index([status])
+  @@index([createdAt])
+  @@index([createdByUserId])
+  @@index([userId])
+}
+
+model Project {
+  id                  String              @id @default(cuid())
+  clientId            String?
+  client              Client?             @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  title               String              @default("Untitled Project")
+  name                String?             // backward compatibility
+  description         String?
+  serviceType         ServiceType         @default(CUSTOM_SOFTWARE)
+  status              ProjectStatus       @default(INQUIRY)
+  quotedAmount        Float               @default(0)
+  currency            String              @default("INR")
+  startDate           DateTime?
+  dueDate             DateTime?
+  endDate             DateTime?           // backward compatibility
+  referredByPartnerId String?             // Phase 4 partner attribution
+  referredByPartner   Partner?            @relation("PartnerReferredProjects", fields: [referredByPartnerId], references: [id], onDelete: SetNull)
+
+  // Delivery & Portal Capabilities
+  clientUserId        String?
+  clientUser          User?               @relation("ClientUserProjects", fields: [clientUserId], references: [id], onDelete: SetNull)
+  brokerProfileId     String?
+  brokerProfile       BrokerProfile?      @relation("BrokerDirectProjects", fields: [brokerProfileId], references: [id], onDelete: SetNull)
+  progressPercentage  Int                 @default(0)
+  qaStatus            String?
+
+  milestones          ProjectMilestone[]
+  clientActivityLogs  ClientActivityLog[]
+  contracts           Contract[]
+  paymentRequests     PaymentRequest[]
+  emailLogs           EmailLog[]
+  commissions         Commission[]        @relation("ProjectCommissions")
+  convertedReferrals  Referral[]          @relation("ReferralConvertedProject")
+  members             ProjectMember[]
+  tasks               Task[]
+  qaIssues            QaIssue[]           @relation("ProjectQaIssues")
+
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  @@index([clientId])
+  @@index([referredByPartnerId])
+  @@index([clientUserId])
+  @@index([brokerProfileId])
+  @@index([status])
+  @@index([serviceType])
+  @@index([createdAt])
+}
+
+model ProjectMilestone {
+  id                String           @id @default(cuid())
+  projectId         String
+  project           Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title             String
+  description       String?
+  order             Int              @default(0)
+  status            String           @default("NOT_STARTED") // supports: NOT_STARTED, IN_PROGRESS, UAT_PENDING, APPROVED, COMPLETED
+  startDate         DateTime?
+  targetDate        DateTime?
+  completionDate    DateTime?
+  isClientVisible   Boolean          @default(true)
+  paymentPercentage Float?
+  paymentAmount     Float?
+  paymentRequests   PaymentRequest[]
+  tasks             Task[]
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([projectId])
+  @@index([status])
+  @@index([order])
+}
+
+model Contract {
+  id               String           @id @default(cuid())
+  projectId        String?
+  project          Project?         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  partnerProjectId String?
+  partnerProject   PartnerProject?  @relation("PartnerProjectContracts", fields: [partnerProjectId], references: [id], onDelete: Cascade)
+  templateUsed     String           @default("STANDARD_SERVICE_AGREEMENT")
+  status           ContractStatus   @default(DRAFT)
+  pdfUrl           String
+  signedPdfUrl     String?
+  sentAt           DateTime?
+  signedAt         DateTime?
+  signerName       String?
+  signerEmail      String?
+  signatureMethod  SignatureMethod? @default(UPLOAD_SIGNED_COPY)
+  signToken        String?          @unique @default(cuid())
+  expiresAt        DateTime?
+
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([projectId])
+  @@index([partnerProjectId])
+  @@index([status])
+  @@index([signToken])
+  @@index([createdAt])
+}
+
+model PaymentRequest {
+  id                 String                   @id @default(cuid())
+  projectId          String?
+  project            Project?                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  partnerProjectId   String?
+  partnerProject     PartnerProject?          @relation("PartnerProjectPaymentRequests", fields: [partnerProjectId], references: [id], onDelete: Cascade)
+  milestoneId        String?
+  milestone          ProjectMilestone?        @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  partnerMilestoneId String?
+  partnerMilestone   PartnerProjectMilestone? @relation("PartnerMilestonePaymentRequests", fields: [partnerMilestoneId], references: [id], onDelete: SetNull)
+  label              String                   // e.g. "Advance Payment", "Milestone 1", "Final Payment"
+  amount             Float
+  currency           String                   @default("INR")
+  status             PaymentRequestStatus     @default(PENDING)
+  expiresAt          DateTime
+  gateway            PaymentGateway           @default(RAZORPAY)
+  gatewayLinkId      String?
+  gatewayLinkUrl     String?
+  token              String                   @unique @default(cuid())
+  createdByUserId    String?
+  createdByUser      User?                    @relation("PaymentRequestCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  paidAt             DateTime?
+  gatewayPaymentId   String?
+  paymentMode        String                   @default("ONLINE")
+  cashReceivedById   String?
+  cashReceivedBy     User?                    @relation("CashPaymentReceivedBy", fields: [cashReceivedById], references: [id], onDelete: SetNull)
+  cashReceiptNote    String?
+
+  invoice            Invoice?
+
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  @@index([projectId])
+  @@index([partnerProjectId])
+  @@index([milestoneId])
+  @@index([partnerMilestoneId])
+  @@index([status])
+  @@index([token])
+  @@index([expiresAt])
+  @@index([createdAt])
+  @@index([cashReceivedById])
+  @@index([paymentMode])
+}
+
+model Invoice {
+  id               String         @id @default(cuid())
+  paymentRequestId String         @unique
+  paymentRequest   PaymentRequest @relation(fields: [paymentRequestId], references: [id], onDelete: Cascade)
+  invoiceNumber    String         @unique
+  pdfUrl           String
+  issuedAt         DateTime       @default(now())
+
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([invoiceNumber])
+  @@index([issuedAt])
+}
+
+model ClientNote {
+  id           String   @id @default(cuid())
+  clientId     String
+  client       Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  authorUserId String
+  author       User     @relation("ClientNoteAuthor", fields: [authorUserId], references: [id], onDelete: Cascade)
+  note         String
+  createdAt    DateTime @default(now())
+
+  @@index([clientId])
+  @@index([authorUserId])
+  @@index([createdAt])
+}
+
+model ClientActivityLog {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  action    String
+  meta      Json?    @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([clientId])
+  @@index([projectId])
+  @@index([createdAt])
+}
+
+model ProjectMember {
+  projectId String
+  userId    String
+  role      String @default("MEMBER") // MANAGER, MEMBER
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+}
+
+// -----------------------------------------------------------------------------
+// PHASE 4: BUSINESS PARTNER & REFERRAL PROGRAM MODULE
+// -----------------------------------------------------------------------------
+
+model Partner {
+  id          String        @id @default(cuid())
+  fullName    String
+  email       String        @unique
+  phone       String
+  status      PartnerStatus @default(APPLIED)
+  appliedAt   DateTime      @default(now())
+  approvedAt  DateTime?
+  userId      String?       @unique
+  user        User?         @relation("PartnerUserAccount", fields: [userId], references: [id], onDelete: SetNull)
+
+  referrals        Referral[]
+  commissions      Commission[]
+  referredProjects Project[]     @relation("PartnerReferredProjects")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([email])
+  @@index([status])
+  @@index([appliedAt])
+  @@index([userId])
+}
+
+model Referral {
+  id                 String         @id @default(cuid())
+  partnerId          String
+  partner            Partner        @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  prospectName       String
+  prospectContact    String
+  serviceNeeded      String
+  notes              String?        @db.Text
+  status             ReferralStatus @default(SUBMITTED)
+  submittedAt        DateTime       @default(now())
+  reviewedByUserId   String?
+  reviewedByUser     User?          @relation("ReferralReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  convertedProjectId String?
+  convertedProject   Project?       @relation("ReferralConvertedProject", fields: [convertedProjectId], references: [id], onDelete: SetNull)
+
+  commissions Commission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([partnerId])
+  @@index([status])
+  @@index([submittedAt])
+  @@index([convertedProjectId])
+}
+
+// -----------------------------------------------------------------------------
+// PHASE 4: EXECUTIVE & GOVERNANCE MODELS
+// -----------------------------------------------------------------------------
+
+model ExecutiveProfile {
+  id                    String  @id @default(cuid())
+  userId                String  @unique
+  user                  User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  responsibilityProfile String // TECHNOLOGY, OPERATIONS, BUSINESS_GROWTH, FULL
+  departmentScope       String? // Optional JSON array or comma-separated string
+  projectScope          String? // Optional JSON array or comma-separated string
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ApprovalRequest {
+  id            String @id @default(cuid())
+  requestType   String // HIGH_PRIVILEGE_ROLE_ASSIGNMENT, SENSITIVE_PERMISSION_CHANGE, EMPLOYEE_STATUS_EXCEPTION, HIGH_IMPACT_PROJECT_CHANGE, SENSITIVE_EXPORT, ORGANIZATIONAL_SETTING_CHANGE
+  requestedById String
+  requestedBy   User   @relation("ApprovalRequester", fields: [requestedById], references: [id], onDelete: Cascade)
+
+  decidedById String?
+  decidedBy   User?   @relation("ApprovalDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  status   String  @default("PENDING") // PENDING, APPROVED, REJECTED
+  reason   String?
+  metadata Json?
+
+  createdAt DateTime  @default(now())
+  decidedAt DateTime?
+
+  @@index([status])
+  @@index([requestedById])
+}
+
+model SecurityEvent {
+  id        String  @id @default(cuid())
+  userId    String?
+  user      User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  eventType String // LOGIN_SUCCESS, LOGIN_FAILED, ROLE_CHANGED, PERMISSION_CHANGED, SENSITIVE_EXPORT, SUSPICIOUS_ACCESS
+  ipAddress String?
+  userAgent String?
+  details   Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([eventType])
+  @@index([createdAt])
+}
+
+model OrganizationSetting {
+  id          String  @id @default(cuid())
+  key         String  @unique
+  value       Json
+  updatedById String?
+
+  updatedAt DateTime @updatedAt
+}
+
+// -----------------------------------------------------------------------------
+// PHASE 6: SHARED ADVANCED INFRASTRUCTURE MODELS
+// -----------------------------------------------------------------------------
+
+model EmailLog {
+  id                String     @id @default(cuid())
+  toEmail           String
+  recipientEmail    String?
+  templateKey       String
+  type              EmailType?
+  subject           String
+  status            String     @default("SENT") // SENT, FAILED
+  error             String?
+  metadata          Json?
+  providerMessageId String?
+  sentAt            DateTime   @default(now())
+
+  clientId          String?
+  client            Client?    @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  projectId         String?
+  project           Project?   @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([toEmail])
+  @@index([recipientEmail])
+  @@index([templateKey])
+  @@index([type])
+  @@index([clientId])
+  @@index([projectId])
+}
+
+model EmailTemplate {
+  id        String  @id @default(cuid())
+  key       String  @unique
+  subject   String
+  htmlBody  String
+  textBody  String
+  variables Json? // Array of allowed variable names
+  isActive  Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Reminder {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type          String    @default("CUSTOM") // TASK, LEAVE, APPROVAL, DOCUMENT, CUSTOM
+  title         String
+  description   String?
+  dueAt         DateTime
+  status        String    @default("PENDING") // PENDING, COMPLETED
+  relatedEntity Json?
+  completedAt   DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([dueAt])
+  @@index([status])
+}
+
+model BackgroundJob {
+  id          String    @id @default(cuid())
+  jobType     String // NOTIFICATION_SEND, EMAIL_RETRY, REMINDER_DELIVERY, ANNOUNCEMENT_SCHEDULE, DOCUMENT_EXPIRY
+  status      String    @default("PENDING") // PENDING, PROCESSING, COMPLETED, FAILED
+  payload     Json?
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  scheduledAt DateTime  @default(now())
+  startedAt   DateTime?
+  completedAt DateTime?
+  error       String?
+
+  createdAt DateTime @default(now())
+
+  @@index([status])
+  @@index([jobType])
+}
+
+model AutomationWorkflow {
+  id          String  @id @default(cuid())
+  name        String
+  triggerType String // TASK_OVERDUE, LEAVE_SUBMITTED, DOCUMENT_EXPIRING
+  conditions  Json?
+  actions     Json?
+  isActive    Boolean @default(true)
+  createdById String?
+  createdBy   User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  executions AutomationExecution[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AutomationExecution {
+  id           String             @id @default(cuid())
+  automationId String
+  automation   AutomationWorkflow @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  triggerEvent String
+  status       String             @default("SUCCESS") // SUCCESS, FAILED
+  dedupKey     String?
+  result       Json?
+
+  executedAt DateTime @default(now())
+
+  @@index([automationId])
+  @@index([dedupKey])
+}
+
+model UserPreference {
+  id                 String  @id @default(cuid())
+  userId             String  @unique
+  user               User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emailNotifications Boolean @default(true)
+  inAppNotifications Boolean @default(true)
+  timezone           String  @default("UTC")
+  theme              String  @default("dark")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// -----------------------------------------------------------------------------
+// PHASE 5: CRM & LEAD MANAGEMENT MODELS
+// -----------------------------------------------------------------------------
+
+model Lead {
+  id                  String  @id @default(cuid())
+  leadCode            String  @unique
+  name                String
+  email               String
+  phone               String?
+  whatsapp            String?
+  designation         String?
+  companyName         String?
+  industry            String?
+  city                String?
+  state               String?
+  country             String?
+  companySize         String?
+  website             String?
+  serviceInterest     String?
+  message             String?
+  source              String  @default("WEBSITE_CONTACT") // WEBSITE_CONTACT, CONSULTATION, REFERRAL, SOCIAL_MEDIA, CAMPAIGN, MANUAL, PARTNER, OTHER
+  campaign            String?
+  status              String  @default("NEW") // NEW, CONTACTED, MEETING, QUALIFIED, NOT_QUALIFIED, CONVERTED, LOST, NURTURE
+  qualificationStatus String  @default("UNQUALIFIED") // QUALIFIED, UNQUALIFIED, IN_PROGRESS
+
+  // Qualification Details
+  budget             Float?
+  timeline           String?
+  businessNeed       String?
+  decisionMakerKnown Boolean @default(false)
+  qualificationNotes String?
+
+  // Duplicate Tracking
+  isDuplicate     Boolean @default(false)
+  duplicateReason String?
+
+  // Follow-up Tracking
+  nextFollowUpAt DateTime?
+  lastContactAt  DateTime?
+
+  // Qualification Tracking
+  qualifiedAt       DateTime?
+  qualifiedByUserId String?
+  qualifiedByUser   User?    @relation("LeadQualifier", fields: [qualifiedByUserId], references: [id], onDelete: SetNull)
+
+  // Conversion Tracking
+  convertedAt       DateTime?
+  convertedByUserId String?
+  convertedByUser   User?    @relation("LeadConverter", fields: [convertedByUserId], references: [id], onDelete: SetNull)
+
+  ownerId String?
+  owner   User?   @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+
+  convertedClientId String?
+  convertedClient   CrmClient? @relation(fields: [convertedClientId], references: [id], onDelete: SetNull)
+
+  // Relations
+  activities       LeadActivity[]
+  followUps        FollowUp[]
+  opportunities    Opportunity[]
+  notes            LeadNote[]
+  meetings         LeadMeeting[]
+  convertedProject PartnerProject? @relation("LeadToProject")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ownerId])
+  @@index([status])
+  @@index([status, createdAt])
+  @@index([ownerId, status])
+  @@index([email])
+  @@index([leadCode])
+  @@index([qualifiedByUserId])
+  @@index([convertedByUserId])
+}
+
+model LeadActivity {
+  id            String       @id @default(cuid())
+  leadId        String?
+  lead          Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  opportunityId String?
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  clientId      String?
+  client        CrmClient?   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  actorId String?
+  actor   User?   @relation("ActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  type     String // LEAD_CREATED, LEAD_ASSIGNED, STATUS_CHANGED, NOTE_ADDED, CALL_RECORDED, MEETING_RECORDED, FOLLOWUP_CREATED, FOLLOWUP_COMPLETED, OPPORTUNITY_CREATED, PROPOSAL_SENT, DEAL_WON, DEAL_LOST, CLIENT_CONVERTED
+  title    String
+  notes    String?
+  metadata Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([leadId])
+  @@index([opportunityId])
+  @@index([clientId])
+  @@index([actorId])
+}
+
+model FollowUp {
+  id            String       @id @default(cuid())
+  leadId        String?
+  lead          Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  opportunityId String?
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  clientId      String?
+  client        CrmClient?   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  assignedToId String
+  assignedTo   User   @relation("FollowUpAssignee", fields: [assignedToId], references: [id], onDelete: Cascade)
+
+  dueAt       DateTime
+  type        String    @default("CALL") // CALL, EMAIL, MEETING, WHATSAPP, DEMO, PROPOSAL_FOLLOWUP, GENERAL
+  notes       String?
+  status      String    @default("UPCOMING") // UPCOMING, DUE, OVERDUE, COMPLETED
+  completedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([assignedToId])
+  @@index([leadId])
+  @@index([opportunityId])
+  @@index([status])
+  @@index([dueAt])
+}
+
+// Phase 5: Internal notes on leads (with visibility control)
+model LeadNote {
+  id         String @id @default(cuid())
+  leadId     String
+  lead       Lead   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  authorId   String
+  author     User   @relation("LeadNoteAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  content    String @db.Text
+  visibility String @default("INTERNAL") // INTERNAL, PARTNER_VISIBLE
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([leadId])
+  @@index([authorId])
+}
+
+// Phase 5: Meeting records for lead qualification
+model LeadMeeting {
+  id           String    @id @default(cuid())
+  leadId       String
+  lead         Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  scheduledAt  DateTime
+  type         String    @default("VIRTUAL") // VIRTUAL, IN_PERSON, PHONE
+  participants String?
+  outcome      String?
+  nextAction   String?
+  followUpDate DateTime?
+  notes        String?   @db.Text
+  createdById  String
+  createdBy    User      @relation("LeadMeetingCreator", fields: [createdById], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([leadId])
+  @@index([createdById])
+}
+
+model PipelineStage {
+  id          String  @id @default(cuid())
+  name        String
+  key         String  @unique // QUALIFIED, DISCOVERY, PROPOSAL, NEGOTIATION, WON, LOST
+  order       Int     @default(0)
+  probability Int     @default(50)
+  description String?
+
+  opportunities Opportunity[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Opportunity {
+  id              String     @id @default(cuid())
+  opportunityCode String     @unique
+  leadId          String?
+  lead            Lead?      @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  clientId        String?
+  client          CrmClient? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  name              String
+  description       String?
+  value             Float     @default(0)
+  currency          String    @default("INR")
+  probability       Int       @default(50)
+  expectedCloseDate DateTime?
+  stage             String    @default("QUALIFIED") // QUALIFIED, DISCOVERY, PROPOSAL, NEGOTIATION, WON, LOST
+
+  stageId       String?
+  pipelineStage PipelineStage? @relation(fields: [stageId], references: [id], onDelete: SetNull)
+
+  ownerId String?
+  owner   User?   @relation("OpportunityOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+
+  lossReason String?
+
+  proposals  Proposal[]
+  activities LeadActivity[]
+  followUps  FollowUp[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ownerId])
+  @@index([leadId])
+  @@index([clientId])
+  @@index([stage])
+}
+
+model Proposal {
+  id             String      @id @default(cuid())
+  proposalNumber String      @unique
+  opportunityId  String
+  opportunity    Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+
+  title             String
+  amount            Float
+  currency          String    @default("INR")
+  status            String    @default("DRAFT") // DRAFT, READY, SENT, ACCEPTED, REJECTED, EXPIRED
+  sentAt            DateTime?
+  validUntil        DateTime?
+  documentReference String?
+
+  createdById String?
+  createdBy   User?   @relation("ProposalCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([opportunityId])
+  @@index([status])
+}
+
+model CrmClient {
+  id          String  @id @default(cuid())
+  clientCode  String  @unique
+  companyName String
+  contactName String
+  email       String
+  phone       String?
+  website     String?
+  industry    String?
+  status      String  @default("ACTIVE") // ACTIVE, INACTIVE, ONBOARDING
+
+  // Lifecycle & Portal Identity Fields
+  suspendedAt   DateTime?
+  suspendedById String?
+  suspendReason String?
+  archivedAt    DateTime?
+  archiveReason String?
+  userId        String?   @unique
+  user          User?     @relation("CrmClientUserAccount", fields: [userId], references: [id], onDelete: SetNull)
+
+  ownerId String?
+  owner   User?   @relation("ClientOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+
+  leads         Lead[]
+  opportunities Opportunity[]
+  activities    LeadActivity[]
+  followUps     FollowUp[]
+  contacts      ClientContact[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ownerId])
+  @@index([email])
+  @@index([clientCode])
+  @@index([userId])
+}
+
+model ClientContact {
+  id       String    @id @default(cuid())
+  clientId String
+  client   CrmClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  name      String
+  email     String?
+  phone     String?
+  role      String?
+  isPrimary Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+}
+
+// -----------------------------------------------------------------------------
+// PHASE 6: ADVANCED COMMUNICATION & DOCUMENT EXPANSIONS
+// -----------------------------------------------------------------------------
+
+model DocumentVersion {
+  id         String   @id @default(cuid())
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  versionNumber Int     @default(1)
+  fileUrl       String
+  storageKey    String?
+  size          Int?
+  mimeType      String?
+  changeNotes   String?
+
+  uploadedById String
+  uploadedBy   User   @relation("VersionUploader", fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([documentId, versionNumber])
+  @@index([documentId])
+  @@index([uploadedById])
+}
+
+model DocumentPermission {
+  id         String   @id @default(cuid())
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  userId      String?
+  user        User?   @relation("UserDocumentPermissions", fields: [userId], references: [id], onDelete: Cascade)
+  role        String? // FOUNDER, CO_FOUNDER, ADMIN, EMPLOYEE
+  accessLevel String  @default("VIEW") // VIEW, EDIT, ADMIN
+
+  createdAt DateTime @default(now())
+
+  @@index([documentId])
+  @@index([userId])
+}
+
+model Activity {
+  id      String  @id @default(cuid())
+  actorId String?
+  actor   User?   @relation("ActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  action     String // CREATED, UPDATED, DELETED, ASSIGNED, APPROVED, REJECTED, PUBLISHED, ARCHIVED, UPLOADED, EXPORTED, CONVERTED
+  entityType String // TASK, LEAVE, REPORT, PROJECT, ANNOUNCEMENT, DOCUMENT, LEAD, OPPORTUNITY, CLIENT, USER, SYSTEM
+  entityId   String?
+  summary    String
+  metadata   Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+}
+
+model CommunicationTemplate {
+  id        String  @id @default(cuid())
+  key       String  @unique
+  category  String  @default("EMAIL") // EMAIL, NOTIFICATION, ANNOUNCEMENT, REPORT
+  name      String
+  subject   String?
+  content   String
+  variables Json? // Array of allowed variable names
+  isActive  Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category])
+  @@index([key])
+}
+
+// -----------------------------------------------------------------------------
+// AI CHATBOT: KNOWLEDGE BASE MODELS  
+// -----------------------------------------------------------------------------
+
+model KnowledgeDocument {
+  id              String   @id @default(cuid())
+  title           String
+  category        String   @default("COMPANY") // COMPANY, SERVICES, PROCESS, PRICING, FAQ, PORTFOLIO, TECHNOLOGY, CONTACT, INDUSTRIES
+  sourceType      String   @default("MANUAL") // MANUAL, WEBSITE_PAGE, DOCUMENT
+  sourceReference String?
+  content         String   @db.Text
+  status          String   @default("DRAFT") // DRAFT, REVIEW, PUBLISHED, ARCHIVED
+  version         Int      @default(1)
+  tags            String[]
+
+  createdById String?
+  createdBy   User?   @relation("KnowledgeCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedById String?
+  updatedBy   User?   @relation("KnowledgeUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category])
+  @@index([status])
+  @@index([createdById])
+}
+
+model ChatKnowledgeGap {
+  id         String    @id @default(cuid())
+  question   String
+  intent     String    @default("UNKNOWN")
+  frequency  Int       @default(1)
+  status     String    @default("OPEN") // OPEN, ADDRESSED, IGNORED
+  resolvedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([intent])
+}
+
+model ChatFeedback {
+  id             String  @id @default(cuid())
+  conversationId String
+  rating         String // HELPFUL, NOT_HELPFUL
+  comment        String?
+  messageContent String?
+
+  createdAt DateTime @default(now())
+
+  @@index([rating])
+  @@index([conversationId])
+}
+
+// -----------------------------------------------------------------------------
+// PHASE 7: PORTFOLIO CMS MODELS
+// -----------------------------------------------------------------------------
+
+model PortfolioProject {
+  id               String        @id @default(cuid())
+  organizationId   String?
+  organization     Organization? @relation(fields: [organizationId], references: [id])
+  slug             String        @unique
+  title            String
+  projectType      String        @default("COMPLETED") // COMPLETED, DEMO
+  tagline          String?
+  category         String
+  industry         String
+  shortDescription String
+  fullDescription  String        @db.Text
+  problem          String?       @db.Text
+  solution         String?       @db.Text
+  features         String[]      @default([])
+  keyFeatures      String[]      @default([])
+  technologies     String[]      @default([])
+  techStack        String[]      @default([])
+  client           String?
+  clientName       String?
+  liveUrl          String?
+  demoUrl          String?
+  githubUrl        String?
+  repoUrl          String?
+  coverImage       String?
+  thumbnail        String?
+  heroImage        String?
+  gallery          String[]      @default([])
+  galleryImages    Json?         @default("[]")
+  metrics          Json?         @default("[]")
+  completionDate   String?
+  duration         String?
+  location         String?
+  role             String?
+
+  status       String  @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED
+  isPublished  Boolean @default(false)
+  featured     Boolean @default(false)
+  isFeatured   Boolean @default(false)
+  displayOrder Int     @default(0)
+
+  seoTitle       String?
+  seoDescription String?
+
+  createdById String?
+  createdBy   User?   @relation("PortfolioCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  publishedAt DateTime?
+  archivedAt  DateTime?
+
+  @@index([status])
+  @@index([slug])
+  @@index([projectType])
+  @@index([isPublished])
+  @@index([isFeatured])
+  @@index([organizationId])
+  @@index([featured])
+}
+
+// -----------------------------------------------------------------------------
+// PHASE 2: COMMISSION ENGINE MODELS
+// -----------------------------------------------------------------------------
+
+model CommissionRule {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  type        String   @default("PERCENTAGE") // PERCENTAGE, FIXED
+  value       Float
+  isActive    Boolean  @default(true)
+  createdById String?
+  createdBy   User?    @relation("CommissionRuleCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  commissions Commission[]
+}
+
+model Commission {
+  id               String          @id @default(cuid())
+
+  // Phase 4 Business Partner Attribution
+  partnerId        String?
+  partner          Partner?        @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  projectId        String?
+  project          Project?        @relation("ProjectCommissions", fields: [projectId], references: [id], onDelete: Cascade)
+  referralId       String?
+  referral         Referral?       @relation(fields: [referralId], references: [id], onDelete: SetNull)
+  percentage       Float?
+  flatAmount       Float?
+  amount           Float?
+  calculatedAt     DateTime        @default(now())
+
+  // Legacy Broker Links (nullable for Phase 4 records)
+  partnerProjectId String?         @unique
+  partnerProject   PartnerProject? @relation(fields: [partnerProjectId], references: [id], onDelete: Cascade)
+  brokerProfileId  String?
+  brokerProfile    BrokerProfile?  @relation(fields: [brokerProfileId], references: [id], onDelete: Cascade)
+
+  commissionRuleId String?
+  commissionRule   CommissionRule? @relation(fields: [commissionRuleId], references: [id], onDelete: SetNull)
+
+  projectValue     Float           @default(0)
+  commissionType   String          @default("PERCENTAGE")
+  commissionRate   Float?
+  commissionAmount Float           @default(0)
+  currency         String          @default("INR")
+
+  status           String          @default("PENDING")
+  // PENDING, ELIGIBLE, APPROVED, PROCESSING, PAID, CANCELLED, REJECTED
+
+  eligibleAt       DateTime?
+  approvedAt       DateTime?
+  approvedById     String?
+  approvedBy       User?           @relation("CommissionApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  paidAt           DateTime?
+  paidById         String?
+  paidBy           User?           @relation("CommissionPayer", fields: [paidById], references: [id], onDelete: SetNull)
+
+  notes            String?
+  payoutReference  String?
+  payoutRequestedAt DateTime?
+  payoutDueAt      DateTime?
+  payoutMethod     String?
+  payoutDetails    Json?
+  payoutNotes      String?
+  rejectionReason  String?
+
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([partnerId])
+  @@index([projectId])
+  @@index([referralId])
+  @@index([brokerProfileId])
+  @@index([status])
+}
+
+// -----------------------------------------------------------------------------
+// PHASE 2: BUSINESS PARTNER APPLICATION MODELS
+// -----------------------------------------------------------------------------
+
+model BusinessPartnerApplication {
+  id                 String   @id @default(cuid())
+  applicationId      String   @unique
+  
+  fullName           String
+  email              String   @unique
+  phone              String
+  country            String
+  state              String?
+  city               String
+
+  occupation         String
+  currentWork        String?
+  yearsOfExperience  Int?
+  relevantExperience String?  @db.Text
+  clientNetwork      String?  @db.Text
+
+  education10th      Json     
+  education12th      Json?    
+  educationUndergrad Json?  
+
+  motivation         String?  @db.Text
+  contribution       String?  @db.Text
+  additionalInfo     String?  @db.Text
+
+  emailVerifiedAt    DateTime?
+  verificationToken  String?
+
+  status             String   @default("SUBMITTED") 
+  decisionReason     String?  @db.Text
+
+  reviewedById       String?
+  reviewedBy         User?    @relation("ApplicationReviewer", fields: [reviewedById], references: [id])
+  
+  reviewedAt         DateTime?
+
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  meetings           ApplicationMeeting[]
+  statusHistory      ApplicationStatusHistory[]
+
+  @@index([status])
+  @@index([email])
+}
+
+model ApplicationMeeting {
+  id               String                     @id @default(cuid())
+  applicationId    String
+  application      BusinessPartnerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  
+  meetingDate      DateTime
+  durationMinutes  Int       @default(30)
+  meetingType      String    @default("ONLINE") 
+  locationOrLink   String?
+  status           String    @default("SCHEDULED") 
+  notes            String?   @db.Text
+
+  createdById      String?
+  createdBy        User?     @relation("ApplicationMeetingCreator", fields: [createdById], references: [id])
+
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([applicationId])
+  @@index([status])
+}
+
+model ApplicationStatusHistory {
+  id               String                     @id @default(cuid())
+  applicationId    String
+  application      BusinessPartnerApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  previousStatus   String?
+  newStatus        String
+  reason           String?    @db.Text
+  
+  changedById      String?
+  changedBy        User?      @relation("ApplicationStatusChanger", fields: [changedById], references: [id])
+
+  createdAt        DateTime   @default(now())
+
+  @@index([applicationId])
+}
+
+
+// -----------------------------------------------------------------------------
+// CLIENT REVIEWS & TESTIMONIALS
+// -----------------------------------------------------------------------------
+
+model ClientReview {
+  id              String    @id @default(cuid())
+  rating          Int
+  reviewText      String    @db.Text
+  reviewerName    String
+  email           String?
+  companyName     String?
+  designation     String?
+  service         String?
+  photoUrl        String?
+  photoStorageKey String?
+  status          String    @default("PENDING") // PENDING, APPROVED, REJECTED, ARCHIVED
+  isFeatured      Boolean   @default(false)
+  publicConsent   Boolean   @default(false)
+  
+  approvedAt      DateTime?
+  approvedBy      String?
+  
+  rejectedAt      DateTime?
+  rejectedBy      String?
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status])
+  @@index([isFeatured])
+  @@index([createdAt])
+}
+
+model LoginPagePoster {
+  id            String    @id @default(cuid())
+  title         String
+  subtitle      String?
+  imageUrl      String    @db.Text
+  altText       String?
+  ctaLabel      String?
+  ctaUrl        String?
+  displayOrder  Int       @default(0)
+  status        String    @default("DRAFT")
+  startsAt      DateTime?
+  endsAt        DateTime?
+  internalNotes String?   @db.Text
+  createdById   String?
+  createdBy     User?     @relation("PosterCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status])
+  @@index([displayOrder])
+}
+
+// -----------------------------------------------------------------------------
+// DYNAMIC CAREERS & RECRUITMENT SYSTEM
+// -----------------------------------------------------------------------------
+
+model JobPosting {
+  id               String        @id @default(cuid())
+  organizationId   String?
+  organization     Organization? @relation(fields: [organizationId], references: [id])
+  slug             String        @unique
+  title            String
+  department       String        // Engineering, AI & Automation, Design, Operations, etc.
+  employmentType   String        @default("Internship") // Internship, Full-Time, Part-Time, Contract
+  workArrangement  String        @default("Remote")     // Remote, Hybrid, On-site
+  location         String        @default("Remote (India)")
+  experienceLevel  String        @default("0–1 Years / Freshers Welcome")
+  minExperience    Int?          @default(0)
+  maxExperience    Int?          @default(1)
+  stipend          String?       // e.g. "Performance-Based / Competitive for Interns"
+  salaryRange      String?
+  summary          String        @db.Text
+  description      String        @db.Text
+  responsibilities String[]
+  qualifications   String[]
+  skills           String[]
+  preferredSkills  String[]      @default([])
+  benefits         String[]      @default([])
+  deadline         DateTime?
+  status           String        @default("DRAFT") // DRAFT, PUBLISHED, CLOSED, ARCHIVED
+  isFeatured       Boolean       @default(false)
+  displayOrder     Int           @default(0)
+  seoTitle         String?
+  seoDescription   String?       @db.Text
+  publishedAt      DateTime?
+  closedAt         DateTime?
+  archivedAt       DateTime?
+  createdById      String?
+  createdBy        User?         @relation("JobCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  applications     CareerApplication[]
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([status])
+  @@index([slug])
+  @@index([department])
+  @@index([isFeatured])
+  @@index([displayOrder])
+  @@index([createdAt])
+}
+
+model CareerApplication {
+  id             String      @id @default(cuid())
+  jobId          String?
+  job            JobPosting? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  jobTitle       String      // Snapshot of job title applied for
+  fullName       String
+  email          String
+  phone          String?
+  location       String?
+  currentRole    String?
+  experience     String?
+  resumeUrl      String      @db.Text
+  resumeFileName String?
+  portfolioUrl   String?
+  linkedinUrl    String?
+  githubUrl      String?
+  coverLetter    String?     @db.Text
+  status         String      @default("NEW") // NEW, UNDER_REVIEW, SHORTLISTED, INTERVIEW, SELECTED, REJECTED
+  adminNotes     String?     @db.Text
+  rating         Int?
+  reviewedById   String?
+  reviewedBy     User?       @relation("ApplicationReviewerUser", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt     DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([status])
+  @@index([jobId])
+  @@index([email])
+  @@index([createdAt])
+}
+
+model CareersPageSetting {
+  id                  String   @id @default("default")
+  careersPageEnabled  Boolean  @default(false)
+  heroEyebrow         String   @default("CAREERS AT AXIVON • WE ARE HIRING INTERNS")
+  heroTitle           String   @default("Build the Future of Enterprise Software & AI")
+  heroDescription     String   @db.Text @default("Join our engineering-driven team building mission-critical SaaS, robotics, IoT, and AI solutions. We offer high-impact remote internships with hands-on production code, direct mentorship, and fast-track career growth.")
+  primaryCtaText      String   @default("Explore Open Positions")
+  secondaryCtaText    String   @default("Submit General Application")
+  statTotalOpenings   String   @default("0")
+  statWorkPolicy      String   @default("100% Remote-First")
+  statExperienceLevel String   @default("0–1 Years Focus")
+  statResponseTime    String   @default("< 48h Response")
+  whyWorkTitle        String   @default("Why Launch Your Career at Axivon")
+  whyWorkSubtitle     String   @default("We don't give interns busywork. From week one, you contribute to real software deployed to production.")
+  culturePillars      Json?
+  hiringSteps         Json?
+  faqs                Json?
+  ctaHeading          String   @default("Don't See the Perfect Match?")
+  ctaDescription      String   @db.Text @default("We are always looking for driven engineers, designers, and innovators. Submit your profile for future openings or speculative roles.")
+  ctaButtonText       String   @default("Send Speculative Application")
+  ctaEmail            String   @default("careers@axivontech.in")
+  seoTitle            String   @default("Careers at Axivon Technologies | Remote Engineering & AI Internships")
+  seoDescription      String   @db.Text @default("Explore remote engineering, AI/ML, and UI/UX internship opportunities at Axivon Technologies. Work on production software with mentorship and high-growth potential.")
+  sectionsVisibility  Json?
+  updatedById         String?
+  updatedBy           User?    @relation("CareersSettingUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedAt           DateTime @updatedAt
+}
+
+// -----------------------------------------------------------------------------
+// STEP 4: WEBSITE CONTENT MANAGEMENT MODELS
+// -----------------------------------------------------------------------------
+
+model WebsiteSetting {
+  id          String    @id @default(cuid())
+  key         String    @unique // e.g. "homepage", "about", "company", "seo"
+  data        Json      // published live data
+  draftData   Json?     // pending draft data
+  status      String    @default("PUBLISHED") // "DRAFT", "PUBLISHED"
+  updatedById String?
+  updatedBy   User?     @relation("WebsiteSettingUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  publishedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@index([key])
+  @@index([status])
+}
+
+model WebsiteFaq {
+  id           String    @id @default(cuid())
+  question     String
+  answer       String    @db.Text
+  category     String    @default("GENERAL") // GENERAL, SERVICES, DELIVERY, PRICING, SUPPORT, PARTNERS, CAREERS
+  page         String    @default("GLOBAL")  // GLOBAL, HOME, SERVICES, ABOUT
+  displayOrder Int       @default(0)
+  status       String    @default("PUBLISHED") // DRAFT, PUBLISHED, ARCHIVED
+  createdById  String?
+  createdBy    User?     @relation("FaqCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([category])
+  @@index([page])
+  @@index([status])
+  @@index([displayOrder])
+}
+
+model WebsiteService {
+  id               String    @id @default(cuid())
+  slug             String    @unique
+  title            String
+  badge            String?
+  shortDescription String    @db.Text
+  heroDescription  String    @db.Text
+  icon             String?   @default("Code")
+  displayOrder     Int       @default(0)
+  status           String    @default("PUBLISHED") // DRAFT, PUBLISHED, ARCHIVED
+  benefits         Json?     // Array of { title, description }
+  process          Json?     // Array of { title, description }
+  technologies     Json?     // Array of { name }
+  faqs             Json?     // Array of { question, answer }
+  cta              Json?     // { title, description }
+  metaTitle        String?
+  metaDescription  String?
+  createdById      String?
+  createdBy        User?     @relation("ServiceCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([slug])
+  @@index([status])
+  @@index([displayOrder])
+}
+
+model WebsiteIndustry {
+  id              String    @id @default(cuid())
+  slug            String    @unique
+  title           String
+  description     String    @db.Text
+  tags            String[]
+  icon            String?   @default("Building2")
+  displayOrder    Int       @default(0)
+  status          String    @default("PUBLISHED") // DRAFT, PUBLISHED, ARCHIVED
+  relatedService  String?
+  metaTitle       String?
+  metaDescription String?
+  createdById     String?
+  createdBy       User?     @relation("IndustryCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([slug])
+  @@index([status])
+  @@index([displayOrder])
+}
+
+model WebsiteArticle {
+  id               String    @id @default(cuid())
+  slug             String    @unique
+  title            String
+  excerpt          String    @db.Text
+  contentHtml      String    @db.Text
+  category         String    @default("Web & Custom Software")
+  authorName       String    @default("Axivon Engineering Team")
+  authorRole       String    @default("Core Engineering")
+  authorAvatar     String?
+  readingTime      String    @default("5 min read")
+  featuredImage    String
+  featuredImageAlt String?
+  featured         Boolean   @default(false)
+  status           String    @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED
+  publishedAt      DateTime?
+  keywords         String[]
+  metaTitle        String?
+  metaDescription  String?
+  canonicalUrl     String?
+  createdById      String?
+  createdBy        User?     @relation("ArticleCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([slug])
+  @@index([category])
+  @@index([status])
+  @@index([featured])
+  @@index([publishedAt])
+}
+
+model MediaAsset {
+  id           String    @id @default(cuid())
+  filename     String
+  originalName String
+  url          String
+  fileType     String
+  fileSize     Int
+  width        Int?
+  height       Int?
+  altText      String?
+  caption      String?
+  folder       String    @default("general")
+  createdById  String?
+  createdBy    User?     @relation("MediaCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([fileType])
+  @@index([folder])
+  @@index([createdAt])
+}
+
+// -----------------------------------------------------------------------------
+// LEGAL, POLICIES & PRIVACY COMPLIANCE
+// -----------------------------------------------------------------------------
+
+model LegalPolicy {
+  id               String          @id @default(cuid())
+  slug             String          @unique
+  title            String
+  category         String          @default("CORE_LEGAL") // CORE_LEGAL, COMMERCIAL, PRIVACY_DATA, PROGRAM_TERMS, COMPLIANCE
+  summary          String          @db.Text
+  content          String          @db.Text
+  version          String          @default("1.0.0")
+  status           String          @default("PUBLISHED") // DRAFT, IN_REVIEW, APPROVED, PUBLISHED, ARCHIVED
+  effectiveDate    DateTime        @default(now())
+  lastReviewedAt   DateTime        @default(now())
+  reviewedBy       String?
+  publishedAt      DateTime?
+  publishedById    String?
+  publishedBy      User?           @relation("PolicyPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+  requiresApproval Boolean         @default(false)
+  missingDetails   String[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  versions         PolicyVersion[]
+
+  @@index([slug])
+  @@index([category])
+  @@index([status])
+  @@index([publishedAt])
+}
+
+model PolicyVersion {
+  id            String      @id @default(cuid())
+  policyId      String
+  policy        LegalPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  version       String
+  title         String
+  content       String      @db.Text
+  summary       String?     @db.Text
+  changeLog     String?     @db.Text
+  publishedAt   DateTime    @default(now())
+  publishedById String?
+  createdAt     DateTime    @default(now())
+
+  @@index([policyId])
+  @@index([version])
+}
+
+model PrivacyRequest {
+  id                String    @id @default(cuid())
+  referenceId       String    @unique // e.g. PR-2026-ABCD12
+  category          String    // ACCESS, CORRECTION, ERASURE, WITHDRAW_CONSENT, GRIEVANCE
+  status            String    @default("PENDING") // PENDING, UNDER_REVIEW, FULFILLED, REJECTED
+  requesterName     String
+  requesterEmail    String
+  requesterPhone    String?
+  requestDetails    String    @db.Text
+  verificationToken String?
+  isVerified        Boolean   @default(false)
+  resolutionNotes   String?   @db.Text
+  assignedToId      String?
+  assignedTo        User?     @relation("PrivacyRequestAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  resolvedAt        DateTime?
+  ipAddress         String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([referenceId])
+  @@index([category])
+  @@index([status])
+  @@index([requesterEmail])
+  @@index([createdAt])
+}
+
+model UserConsentRecord {
+  id             String   @id @default(cuid())
+  consentKey     String   @unique // anonymous identifier
+  categories     Json     // { necessary: true, preferences: boolean, analytics: boolean, marketing: boolean }
+  consentVersion String   @default("1.0")
+  ipHash         String?
+  userAgent      String?
+  timestamp      DateTime @default(now())
+
+  @@index([consentKey])
+  @@index([timestamp])
+}
+
+// -----------------------------------------------------------------------------
+// PROFILE & ACCOUNT SECURITY MODELS
+// -----------------------------------------------------------------------------
+
+model EmailChangeRequest {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation("UserEmailChangeRequests", fields: [userId], references: [id], onDelete: Cascade)
+  oldEmail    String
+  newEmail    String
+  tokenHash   String    @unique
+  status      String    @default("PENDING") // PENDING, VERIFIED, EXPIRED, CANCELLED, SUPERSEDED
+  expiresAt   DateTime
+  requestedAt DateTime  @default(now())
+  verifiedAt  DateTime?
+  cancelledAt DateTime?
+  ipAddress   String?
+  userAgent   String?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@index([newEmail])
+  @@index([status])
+}
+
+
+
+
+model LeaveBalance {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation("UserLeaveBalances", fields: [userId], references: [id], onDelete: Cascade)
+  year          Int
+  leaveType     String   // CASUAL, SICK, PAID, UNPAID
+  totalDays     Float    @default(12)
+  usedDays      Float    @default(0)
+  pendingDays   Float    @default(0)
+  remainingDays Float    @default(12)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userId, year, leaveType])
+  @@index([userId])
+}
+
+model SupportTicket {
+  id            String               @id @default(cuid())
+  ticketNumber  String               @unique
+  userId        String
+  user          User                 @relation("UserSupportTickets", fields: [userId], references: [id], onDelete: Cascade)
+  category      String               @default("TECHNICAL") // TECHNICAL, HR, PAYROLL, INFRASTRUCTURE, GENERAL
+  priority      String               @default("NORMAL")    // LOW, NORMAL, HIGH, URGENT
+  subject       String
+  message       String
+  attachmentUrl String?
+  status        String               @default("OPEN")      // OPEN, IN_PROGRESS, RESOLVED, CLOSED
+  assignedToId  String?
+  assignedTo    User?                @relation("AssignedSupportTickets", fields: [assignedToId], references: [id], onDelete: SetNull)
+  replies       SupportTicketReply[]
+  resolvedAt    DateTime?
+  closedAt      DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([category])
+  @@index([assignedToId])
+}
+
+model SupportTicketReply {
+  id            String        @id @default(cuid())
+  ticketId      String
+  ticket        SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User          @relation("UserSupportTicketReplies", fields: [userId], references: [id], onDelete: Cascade)
+  message       String
+  attachmentUrl String?
+  isStaffReply  Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+
+  @@index([ticketId])
+  @@index([userId])
+}
+
+model AnnouncementRead {
+  id             String       @id @default(cuid())
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt         DateTime     @default(now())
+
+  @@unique([announcementId, userId])
+  @@index([userId])
+  @@index([announcementId])
+}
+
+model DocumentAcknowledgment {
+  id             String   @id @default(cuid())
+  documentId     String
+  document       Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  acknowledgedAt DateTime @default(now())
+
+  @@unique([documentId, userId])
+  @@index([userId])
+  @@index([documentId])
+}
+
+// -----------------------------------------------------------------------------
+// EMPLOYEE & INTERN CERTIFICATES
+// -----------------------------------------------------------------------------
+model EmployeeCertificate {
+  id              String   @id @default(cuid())
+  certificateCode String   @unique
+  userId          String
+  user            User     @relation("UserCertificates", fields: [userId], references: [id], onDelete: Cascade)
+  title           String
+  category        String   @default("GENERAL") // INTERNSHIP, APPRECIATION, TRAINING, EXPERIENCE, GENERAL
+  description     String?  @db.Text
+  fileUrl         String
+  fileName        String
+  mimeType        String
+  issuedAt        DateTime @default(now())
+  issuedById      String?
+  issuedBy        User?    @relation("IssuedCertificates", fields: [issuedById], references: [id], onDelete: SetNull)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId])
+  @@index([certificateCode])
+  @@index([category])
+  @@index([issuedById])
+}
+
+
+// -----------------------------------------------------------------------------
+// AXIVONTECH PROJECT LIBRARY (Completed Projects Archive & Management System)
+// -----------------------------------------------------------------------------
+
+model ProjectLibraryItem {
+  id                     String    @id @default(cuid())
+  slug                   String    @unique
+  name                   String
+  clientName             String?
+  clientCompany          String?
+  industry               String
+  category               String
+  projectType            String?   // e.g. "Full-Stack Web Application", "Corporate Showcase", "IoT Platform"
+  status                 String    @default("COMPLETED") // COMPLETED, DELIVERED, ARCHIVED, MAINTENANCE
+  startDate              DateTime?
+  completionDate         DateTime?
+  liveUrl                String?
+  demoUrl                String?
+  clientPreviewUrl       String?
+  documentationUrl       String?
+  githubUrl              String?
+
+  // Section B: Overview & Scope
+  shortDescription       String    @db.Text
+  overview               String?   @db.Text
+  businessRequirement    String?   @db.Text
+  problemStatement       String?   @db.Text
+  solutionDelivered      String?   @db.Text
+  objectives             String?   @db.Text
+  scopeOfWork            String?   @db.Text
+  deliverables           String?   @db.Text
+
+  // Section C: Development & Tech Stack
+  frontendTech           String[]  @default([])
+  backendTech            String[]  @default([])
+  databaseTech           String[]  @default([])
+  frameworks             String[]  @default([])
+  languages              String[]  @default([])
+  apisAndIntegrations    String[]  @default([])
+  hostingPlatform        String?
+  devTools               String[]  @default([])
+  additionalTech         String[]  @default([])
+  technologies           String[]  @default([])
+
+  // Section D: Features
+  features               String[]  @default([])
+
+  // Section E: Media
+  thumbnailUrl           String?
+  websiteScreenshots     String[]  @default([])
+  dashboardScreenshots   String[]  @default([])
+  mobileScreenshots      String[]  @default([])
+  galleryImages          String[]  @default([])
+  demoVideoUrl           String?
+
+  // Section F & Presentation Highlights
+  presentationHighlights String[]  @default([])
+  presentationNotes      String?   @db.Text
+  isPresentationReady    Boolean   @default(true)
+
+  // Section G: Internal Information (STRICTLY RESTRICTED TO WRITE ROLES)
+  internalNotes          String?   @db.Text
+  assignedTeam           String?
+  projectOwner           String?
+  developmentDepartment  String?
+  deliveryNotes          String?   @db.Text
+  maintenanceInfo        String?   @db.Text
+  qualityNotes           String?   @db.Text
+  confidentialData       String?   @db.Text
+
+  // Section H: Completion & Review
+  deliveryConfirmation   Boolean   @default(true)
+  reviewStatus           String    @default("APPROVED") // APPROVED, PENDING_REVIEW, UNDER_AUDIT
+  finalApprovedLink      String?
+  isArchived             Boolean   @default(false)
+  archivedAt             DateTime?
+  archivedReason         String?
+
+  // Ownership & Timestamps
+  createdById            String?
+  createdBy              User?     @relation("ProjectLibraryCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedById            String?
+  updatedBy              User?     @relation("ProjectLibraryUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  // Relations
+  assets                 ProjectLibraryAsset[]
+  documents              ProjectLibraryDocument[]
+  auditLogs              ProjectLibraryAuditLog[]
+
+  @@index([slug])
+  @@index([status])
+  @@index([isArchived])
+  @@index([industry])
+  @@index([category])
+  @@index([completionDate])
+}
+
+model ProjectLibraryAsset {
+  id           String             @id @default(cuid())
+  projectId    String
+  project      ProjectLibraryItem @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title        String
+  assetType    String             // THUMBNAIL, SCREENSHOT_DESKTOP, SCREENSHOT_DASHBOARD, SCREENSHOT_MOBILE, GALLERY, VIDEO
+  url          String
+  caption      String?
+  isPublic     Boolean            @default(true)
+  displayOrder Int                @default(0)
+  createdAt    DateTime           @default(now())
+
+  @@index([projectId])
+  @@index([assetType])
+}
+
+model ProjectLibraryDocument {
+  id             String             @id @default(cuid())
+  projectId      String
+  project        ProjectLibraryItem @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title          String
+  fileUrl        String
+  fileSize       Int?
+  fileType       String?
+  isConfidential Boolean            @default(true)
+  uploadedById   String?
+  createdAt      DateTime           @default(now())
+
+  @@index([projectId])
+  @@index([isConfidential])
+}
+
+model ProjectLibraryAuditLog {
+  id        String             @id @default(cuid())
+  projectId String
+  project   ProjectLibraryItem @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId    String?
+  userName  String?
+  userRole  String?
+  action    String             // PROJECT_CREATED, PROJECT_UPDATED, MEDIA_UPLOADED, PROJECT_ARCHIVED, PROJECT_RESTORED, EXCEL_EXPORTED, PRESENTATION_OPENED
+  details   Json?
+  ipAddress String?
+  createdAt DateTime           @default(now())
+
+  @@index([projectId])
+  @@index([action])
+  @@index([userId])
+}
+
+// ==========================================
+// Phase: Internal Team Chat System
+// ==========================================
+
+model TeamConversation {
+  id           String                   @id @default(cuid())
+  isGroup      Boolean                  @default(false)
+  title        String?
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+  participants TeamConversationMember[]
+  messages     TeamMessage[]
+
+  @@index([updatedAt])
+}
+
+model TeamConversationMember {
+  id             String           @id @default(cuid())
+  conversationId String
+  conversation   TeamConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadAt     DateTime         @default(now())
+  createdAt      DateTime         @default(now())
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@index([conversationId])
+}
+
+model TeamMessage {
+  id             String           @id @default(cuid())
+  conversationId String
+  conversation   TeamConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User             @relation("SentTeamMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  content        String           @db.Text
+  attachmentUrl  String?
+  attachmentName String?
+  createdAt      DateTime         @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([senderId])
+}
+
+model BlogPost {
+  id                   String    @id @default(cuid())
+  title                String
+  slug                 String    @unique
+  excerpt              String    @db.Text
+  content              String    @db.Text
+  coverImage           String?
+  category             String    @default("Engineering")
+  tags                 String[]
+  metaTitle            String?
+  metaDescription      String?
+  readingTimeMin       Int       @default(1)
+  status               String    @default("DRAFT") // DRAFT | PUBLISHED
+  publishedAt          DateTime?
+  views                Int       @default(0)
+  authorId             String
+  author               User      @relation("BlogPostAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  featuredAffiliateIds String[]
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([slug])
+  @@index([category])
+  @@index([status])
+  @@index([publishedAt])
+  @@index([authorId])
+}
+
+model AffiliateResource {
+  id           String   @id @default(cuid())
+  name         String
+  slug         String   @unique
+  category     String   @default("Hosting")
+  tagline      String
+  description  String   @db.Text
+  affiliateUrl String
+  badgeText    String?
+  logoUrl      String?
+  isActive     Boolean  @default(true)
+  clickCount   Int      @default(0)
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([slug])
+  @@index([category])
+  @@index([isActive])
+  @@index([displayOrder])
+}
+
+// -----------------------------------------------------------------------------
+// MOBILE NATIVE APPLICATION MODELS (Android Kotlin & iOS)
+// -----------------------------------------------------------------------------
+
+model DeviceToken {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token        String   @unique // FCM or APNs Push Registration Token
+  platform     String   @default("ANDROID") // ANDROID | IOS
+  deviceName   String?
+  appVersion   String?
+  isActive     Boolean  @default(true)
+  lastActiveAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
+  @@index([platform])
+  @@index([isActive])
+}
+
+model RefreshToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  deviceInfo String?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+
