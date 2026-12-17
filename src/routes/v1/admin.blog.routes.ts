@@ -61,16 +61,73 @@ async function generateUniqueAffiliateSlug(base: string, excludeId?: string): Pr
 // 1. BLOG POSTS (CRUD)
 // ─────────────────────────────────────────────────────────────────────────────
 
+const structuredSectionSchema = z.object({
+  heading: z.string().trim().min(1, "Section heading is required").max(200),
+  body: z.string().trim().default(""),
+  bullets: z.array(z.string().trim().min(1)).optional().default([]),
+  note: z.string().trim().max(500).optional().nullable(),
+});
+
+const blogFaqSchema = z.object({
+  question: z.string().trim().min(2, "FAQ question is required").max(300),
+  answer: z.string().trim().min(2, "FAQ answer is required").max(2000),
+});
+
+function compileStructuredContent(
+  content?: string | null,
+  sections?: Array<{ heading: string; body?: string; bullets?: string[]; note?: string | null }> | null,
+  faqs?: Array<{ question: string; answer: string }> | null
+): string {
+  const trimmed = (content || "").trim();
+  if (trimmed.length >= 10) return trimmed;
+
+  const parts: string[] = [];
+  for (const sec of sections || []) {
+    parts.push(`## ${sec.heading}`);
+    if (sec.body?.trim()) parts.push(sec.body.trim());
+    if (sec.bullets && sec.bullets.length > 0) {
+      parts.push(sec.bullets.map((b) => `- ${b}`).join("\n"));
+    }
+    if (sec.note?.trim()) {
+      parts.push(`> ${sec.note.trim()}`);
+    }
+  }
+  if (faqs && faqs.length > 0) {
+    parts.push("## Frequently Asked Questions");
+    for (const f of faqs) {
+      parts.push(`### ${f.question}\n\n${f.answer}`);
+    }
+  }
+  return parts.join("\n\n").trim();
+}
+
+function calculateStructuredReadingTime(
+  content: string,
+  sections?: Array<{ heading?: string; body?: string; bullets?: string[]; note?: string | null }> | null,
+  faqs?: Array<{ question?: string; answer?: string }> | null
+): number {
+  const sectionText = (sections || [])
+    .map((s) => [s.heading, s.body, ...(s.bullets || []), s.note].filter(Boolean).join(" "))
+    .join(" ");
+  const faqText = (faqs || []).map((f) => `${f.question || ""} ${f.answer || ""}`).join(" ");
+  const combined = `${content} ${sectionText} ${faqText}`.trim();
+  return calculateReadingTime(combined);
+}
+
 const blogPostCreateSchema = z.object({
   title: z.string().min(2, "Title must be at least 2 characters").max(200),
   slug: z.string().optional(),
   excerpt: z.string().min(5, "Excerpt must be at least 5 characters").max(1000),
-  content: z.string().min(10, "Content must be at least 10 characters"),
+  content: z.string().optional().default(""),
   coverImage: z.string().optional().nullable(),
   category: z.string().default("Engineering"),
   tags: z.union([z.array(z.string()), z.string()]).optional(),
   metaTitle: z.string().max(200).optional().nullable(),
   metaDescription: z.string().max(500).optional().nullable(),
+  structuredSections: z.array(structuredSectionSchema).optional().nullable(),
+  faqs: z.array(blogFaqSchema).optional().nullable(),
+  ctaLabel: z.string().trim().max(120).optional().nullable(),
+  ctaHref: z.string().trim().max(300).optional().nullable(),
   status: z.enum(["DRAFT", "PUBLISHED"]).default("DRAFT"),
   featuredAffiliateIds: z.array(z.string()).optional().default([]),
 });
@@ -79,12 +136,16 @@ const blogPostUpdateSchema = z.object({
   title: z.string().min(2).max(200).optional(),
   slug: z.string().optional(),
   excerpt: z.string().min(5).max(1000).optional(),
-  content: z.string().min(10).optional(),
+  content: z.string().optional(),
   coverImage: z.string().optional().nullable(),
   category: z.string().optional(),
   tags: z.union([z.array(z.string()), z.string()]).optional(),
   metaTitle: z.string().max(200).optional().nullable(),
   metaDescription: z.string().max(500).optional().nullable(),
+  structuredSections: z.array(structuredSectionSchema).optional().nullable(),
+  faqs: z.array(blogFaqSchema).optional().nullable(),
+  ctaLabel: z.string().trim().max(120).optional().nullable(),
+  ctaHref: z.string().trim().max(300).optional().nullable(),
   status: z.enum(["DRAFT", "PUBLISHED"]).optional(),
   featuredAffiliateIds: z.array(z.string()).optional(),
 });
@@ -160,8 +221,21 @@ adminBlogRouter.post(
     const parsed = blogPostCreateSchema.parse(req.body);
     const authorId = req.user!.id;
 
+    const compiledContent = compileStructuredContent(
+      parsed.content,
+      parsed.structuredSections,
+      parsed.faqs
+    );
+    if (!compiledContent || compiledContent.length < 10) {
+      throw new ApiError(400, "Please add article content or at least one structured section.");
+    }
+
     const slug = await generateUniqueBlogSlug(parsed.slug || parsed.title);
-    const readingTimeMin = calculateReadingTime(parsed.content);
+    const readingTimeMin = calculateStructuredReadingTime(
+      compiledContent,
+      parsed.structuredSections,
+      parsed.faqs
+    );
     const tagsArray = Array.isArray(parsed.tags)
       ? parsed.tags
       : parsed.tags
@@ -175,12 +249,16 @@ adminBlogRouter.post(
         title: parsed.title.trim(),
         slug,
         excerpt: parsed.excerpt.trim(),
-        content: parsed.content.trim(),
+        content: compiledContent,
         coverImage: parsed.coverImage || null,
         category: parsed.category.trim(),
         tags: tagsArray,
         metaTitle: parsed.metaTitle ? parsed.metaTitle.trim() : null,
         metaDescription: parsed.metaDescription ? parsed.metaDescription.trim() : null,
+        structuredSections: parsed.structuredSections ?? undefined,
+        faqs: parsed.faqs ?? undefined,
+        ctaLabel: parsed.ctaLabel ? parsed.ctaLabel.trim() : null,
+        ctaHref: parsed.ctaHref ? parsed.ctaHref.trim() : null,
         readingTimeMin,
         status: parsed.status,
         publishedAt,
@@ -229,6 +307,10 @@ adminBlogRouter.patch(
     if (parsed.category !== undefined) updateData.category = parsed.category.trim();
     if (parsed.metaTitle !== undefined) updateData.metaTitle = parsed.metaTitle ? parsed.metaTitle.trim() : null;
     if (parsed.metaDescription !== undefined) updateData.metaDescription = parsed.metaDescription ? parsed.metaDescription.trim() : null;
+    if (parsed.structuredSections !== undefined) updateData.structuredSections = parsed.structuredSections ?? null;
+    if (parsed.faqs !== undefined) updateData.faqs = parsed.faqs ?? null;
+    if (parsed.ctaLabel !== undefined) updateData.ctaLabel = parsed.ctaLabel ? parsed.ctaLabel.trim() : null;
+    if (parsed.ctaHref !== undefined) updateData.ctaHref = parsed.ctaHref ? parsed.ctaHref.trim() : null;
     if (parsed.featuredAffiliateIds !== undefined) updateData.featuredAffiliateIds = parsed.featuredAffiliateIds;
 
     if (parsed.tags !== undefined) {
@@ -237,9 +319,24 @@ adminBlogRouter.patch(
         : parsed.tags.split(",").map((t) => t.trim()).filter(Boolean);
     }
 
-    if (parsed.content !== undefined) {
-      updateData.content = parsed.content.trim();
-      updateData.readingTimeMin = calculateReadingTime(parsed.content);
+    if (parsed.content !== undefined || parsed.structuredSections !== undefined || parsed.faqs !== undefined) {
+      const nextSections =
+        parsed.structuredSections !== undefined
+          ? parsed.structuredSections
+          : ((existing as any).structuredSections as any[] | null);
+      const nextFaqs =
+        parsed.faqs !== undefined
+          ? parsed.faqs
+          : ((existing as any).faqs as any[] | null);
+      const nextContent = compileStructuredContent(
+        parsed.content !== undefined ? parsed.content : existing.content,
+        nextSections,
+        nextFaqs
+      );
+      if (nextContent) {
+        updateData.content = nextContent;
+        updateData.readingTimeMin = calculateStructuredReadingTime(nextContent, nextSections, nextFaqs);
+      }
     }
 
     if (parsed.slug !== undefined && parsed.slug.trim()) {

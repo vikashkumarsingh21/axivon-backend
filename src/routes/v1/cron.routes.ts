@@ -9,6 +9,7 @@ import {
 } from "../../lib/notifications/reminders";
 import { closeStaleAttendance } from "../../lib/attendance/stale-attendance";
 import { JobRunner } from "../../lib/jobs/runner";
+import { runWithScheduledIdempotency } from "../../lib/jobs/scheduled-lock";
 
 export const cronRouter = Router();
 
@@ -22,7 +23,7 @@ function verifyCronAuth(req: Request) {
   const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null;
   const suppliedSecret = cronSecretHeader || querySecret || bearerToken;
 
-  if (!isDevOrTest && expectedSecret && suppliedSecret !== expectedSecret) {
+  if ((!isDevOrTest || expectedSecret) && (!expectedSecret || suppliedSecret !== expectedSecret)) {
     throw new ApiError(401, "Unauthorized: Invalid cron secret", undefined, "UNAUTHORIZED");
   }
 }
@@ -43,12 +44,26 @@ const handleCloseAttendance = asyncHandler(async (req: Request, res: Response) =
     }
   }
 
-  const result = await closeStaleAttendance(targetNow, {
-    dryRun: dryRunParam,
-    userId: userIdParam,
-  });
+  const run = await runWithScheduledIdempotency(
+    "close-attendance",
+    "http_cron",
+    () =>
+      closeStaleAttendance(targetNow, {
+        dryRun: dryRunParam,
+        userId: userIdParam,
+      }),
+    { bypass: dryRunParam },
+  );
 
-  res.status(200).json(result);
+  if (!run.executed) {
+    return res.status(200).json({
+      success: true,
+      skipped: true,
+      reason: run.reason,
+    });
+  }
+
+  res.status(200).json(run.result);
 });
 
 cronRouter.get("/close-attendance", handleCloseAttendance);
@@ -63,29 +78,47 @@ const handleReminders = asyncHandler(async (req: Request, res: Response) => {
   const nowParam = req.query.now as string | undefined;
   const now = nowParam ? new Date(nowParam) : new Date();
 
-  const results: Record<string, any> = {};
+  const run = await runWithScheduledIdempotency(
+    "reminders",
+    "http_cron",
+    async () => {
+      const results: Record<string, any> = {};
 
-  if (type === "all" || type === "attendance") {
-    results.attendance = await runAttendanceReminders({ now, dryRun });
-  }
+      if (type === "all" || type === "attendance") {
+        results.attendance = await runAttendanceReminders({ now, dryRun });
+      }
 
-  if (type === "all" || type === "work_report") {
-    results.workReports = await runWorkReportReminders({ now, dryRun });
-  }
+      if (type === "all" || type === "work_report") {
+        results.workReports = await runWorkReportReminders({ now, dryRun });
+      }
 
-  if (type === "all" || type === "tasks") {
-    results.tasks = await runTaskDeadlineReminders({ now, dryRun });
-  }
+      if (type === "all" || type === "tasks") {
+        results.tasks = await runTaskDeadlineReminders({ now, dryRun });
+      }
 
-  if (type === "all" || type === "approvals") {
-    results.approvals = await runPendingApprovalReminders({ now, dryRun });
+      if (type === "all" || type === "approvals") {
+        results.approvals = await runPendingApprovalReminders({ now, dryRun });
+      }
+
+      return results;
+    },
+    { bypass: dryRun },
+  );
+
+  if (!run.executed) {
+    return res.status(200).json({
+      success: true,
+      skipped: true,
+      reason: run.reason,
+      executionTime: now.toISOString(),
+    });
   }
 
   res.status(200).json({
     success: true,
     executionTime: now.toISOString(),
     dryRun,
-    results,
+    results: run.result,
   });
 });
 
@@ -96,10 +129,11 @@ cronRouter.post("/reminders", handleReminders);
 const handleCleanupUsers = asyncHandler(async (req: Request, res: Response) => {
   verifyCronAuth(req);
 
-  const job = await JobRunner.enqueue("INACTIVE_USER_CLEANUP");
-  const results = await JobRunner.processPending();
-
-  res.status(200).json({ success: true, enqueued: job, processed: results });
+  const run = await runWithScheduledIdempotency("cleanup-users", "http_cron", async () => {
+    const job = await JobRunner.enqueue("INACTIVE_USER_CLEANUP");
+    return { enqueued: job, processed: await JobRunner.processPending() };
+  });
+  res.json(run.executed ? { success: true, ...run.result } : { success: true, skipped: true, reason: run.reason });
 });
 
 cronRouter.get("/cleanup-users", handleCleanupUsers);

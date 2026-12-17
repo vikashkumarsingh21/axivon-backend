@@ -1,7 +1,20 @@
 import "./register-paths";
 import { createServer } from "http";
+import { PrismaClient } from "@prisma/client";
 import app from "./app";
+import { registerPrismaClientFactory } from "./lib/db";
 import { prisma } from "./prisma";
+import { logStructured, sendErrorAlert } from "./lib/observability";
+
+registerPrismaClientFactory(() => {
+  const client = new PrismaClient({
+    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+  });
+  return {
+    client,
+    close: () => client.$disconnect(),
+  };
+});
 
 const PORT = parseInt(process.env.PORT || "5000", 10);
 
@@ -42,3 +55,25 @@ const handleShutdown = async (signal: string) => {
 
 process.on("SIGTERM", () => handleShutdown("SIGTERM"));
 process.on("SIGINT", () => handleShutdown("SIGINT"));
+
+process.on("unhandledRejection", (reason: unknown) => {
+  const message = reason instanceof Error ? reason.message : String(reason);
+  logStructured("error", "node.unhandled_rejection", { message });
+  void sendErrorAlert({
+    title: "Node Unhandled Rejection",
+    errorName: reason instanceof Error ? reason.name : "UnhandledRejection",
+    message,
+  });
+});
+
+process.on("uncaughtException", (err: Error) => {
+  logStructured("error", "node.uncaught_exception", {
+    errorName: err.name,
+    message: err.message,
+  });
+  void sendErrorAlert({
+    title: "Node Uncaught Exception",
+    errorName: err.name,
+    message: err.message,
+  });
+});

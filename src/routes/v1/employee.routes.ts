@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "../../lib/db";
 import { ApiError } from "../../lib/api-error";
 import { asyncHandler } from "../../middleware/error";
-import { requireAuth } from "../../middleware/auth";
+import { requireAuth, requireRole, blockCompletedInternWrites } from "../../middleware/auth";
 import {
   requireEmployee,
   getCompanyCalendarDate,
@@ -18,8 +18,25 @@ import { getLeaveBalancesSummary } from "../../lib/leave/balance";
 
 export const employeeRouter = Router();
 
-// Protect all employee endpoints
+// Protect all employee endpoints with authentication and workforce role enforcement
 employeeRouter.use(requireAuth);
+employeeRouter.use(
+  requireRole(
+    "EMPLOYEE",
+    "DEVELOPER",
+    "LEAD_DEVELOPER",
+    "HR",
+    "FINANCE",
+    "DEPARTMENT_MANAGER",
+    "MANAGER",
+    "EXECUTIVE",
+    "ADMIN",
+    "FOUNDER",
+    "CO_FOUNDER",
+    "USER"
+  )
+);
+employeeRouter.use(blockCompletedInternWrites);
 
 // ─── 1. DASHBOARD (GET /api/v1/employee/dashboard) ──────────────────────────
 employeeRouter.get(
@@ -529,6 +546,61 @@ employeeRouter.post(
       },
     });
 
+    const startStr = new Date(body.startDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+    const endStr = new Date(body.endDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+    const diffDays = Math.max(1, Math.ceil((new Date(body.endDate).getTime() - new Date(body.startDate).getTime()) / 86_400_000) + 1);
+    const totalDaysLabel = body.isHalfDay ? "0.5" : String(diffDays);
+
+    try {
+      const { dispatchEmailAfterResponse, getEmailConfig } = await import("../../lib/email/dispatch");
+      const { getDepartmentManagersForUser } = await import("../../lib/notifications/reminders");
+      const managerIds = await getDepartmentManagersForUser(user.id).catch(() => [] as string[]);
+      const managers = managerIds.length && db.user?.findMany
+        ? await db.user.findMany({
+            where: { id: { in: managerIds }, status: "ACTIVE" },
+            select: { email: true, name: true },
+          }).catch(() => [])
+        : [];
+      const recipients = managers.filter((m) => m.email);
+      if (recipients.length > 0) {
+        for (const mgr of recipients) {
+          dispatchEmailAfterResponse({
+            to: mgr.email,
+            templateKey: "LEAVE_REQUEST_SUBMITTED",
+            eventKey: `leave_submitted:${leave.id}:${mgr.email}`,
+            variables: {
+              managerName: mgr.name || "Department Leadership",
+              employeeName: user.name,
+              leaveType: body.leaveType,
+              startDate: startStr,
+              endDate: endStr,
+              totalDays: totalDaysLabel,
+              reason: body.reason,
+            },
+            metadata: { leaveId: leave.id, employeeId: user.id, type: "LEAVE_REQUEST_SUBMITTED" },
+          });
+        }
+      } else {
+        dispatchEmailAfterResponse({
+          to: getEmailConfig().internalNotificationEmail,
+          templateKey: "LEAVE_REQUEST_SUBMITTED",
+          eventKey: `leave_submitted:${leave.id}:internal`,
+          variables: {
+            managerName: "HR & Operations",
+            employeeName: user.name,
+            leaveType: body.leaveType,
+            startDate: startStr,
+            endDate: endStr,
+            totalDays: totalDaysLabel,
+            reason: body.reason,
+          },
+          metadata: { leaveId: leave.id, employeeId: user.id, type: "LEAVE_REQUEST_SUBMITTED" },
+        });
+      }
+    } catch {
+      // Non-blocking notification failure
+    }
+
     res.status(201).json({ success: true, message: "Leave request submitted.", leave });
   })
 );
@@ -663,7 +735,13 @@ employeeRouter.get(
   "/me",
   asyncHandler(async (req: Request, res: Response) => {
     const user = await requireEmployee(req);
-    res.status(200).json({ success: true, user });
+    res.status(200).json({
+      success: true,
+      user: {
+        ...user,
+        internshipCompleted: user.status === "COMPLETED",
+      },
+    });
   })
 );
 

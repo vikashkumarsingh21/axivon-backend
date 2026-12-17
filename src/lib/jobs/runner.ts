@@ -1,6 +1,10 @@
+import { accepted, isDocumentMail, sensitiveMail } from "../email/delivery";
 import { db } from "@/lib/db";
 import { cleanupInactiveUsers } from "./cleanup-inactive-users";
 import { Prisma } from "@prisma/client";
+
+const mailTypes = ["EMAIL_RETRY", "SEND_EMAIL", "CONTRACT_DELIVERY"];
+class PermanentJobFailure extends Error {}
 
 export class JobRunner {
   static async enqueue(jobType: string, payload?: unknown, scheduledAt?: Date) {
@@ -14,24 +18,38 @@ export class JobRunner {
     });
   }
 
-  static async processPending() {
+  static async processPending(mailOnly = false) {
+    const now = new Date();
+    // A terminated Worker cannot release its claim. Only recover stale mail claims.
+    const stale = new Date(now.getTime() - 15 * 60_000);
+    const eligible = {
+      OR: [
+        { status: "PENDING", scheduledAt: { lte: now } },
+        { status: "PROCESSING", startedAt: { lt: stale }, jobType: { in: mailTypes } },
+      ],
+    };
     const pendingJobs = await db.backgroundJob.findMany({
       where: {
-        status: "PENDING",
-        scheduledAt: { lte: new Date() },
+        ...eligible,
+        ...(mailOnly ? { jobType: { in: mailTypes } } : {}),
       },
       orderBy: { scheduledAt: "asc" },
-      take: 20,
+      take: mailOnly ? 5 : 20,
     });
 
     const results = [];
     for (const job of pendingJobs) {
-      await db.backgroundJob.update({
-        where: { id: job.id },
-        data: { status: "PROCESSING", startedAt: new Date(), attempts: job.attempts + 1 },
+      const claimed = await db.backgroundJob.updateMany({
+        where: { id: job.id, attempts: job.attempts, ...eligible },
+        data: { status: "PROCESSING", startedAt: new Date(), attempts: { increment: 1 } },
       });
+      if (!claimed.count) continue;
 
       try {
+        if (mailTypes.includes(job.jobType) && (job.attempts >= job.maxAttempts ||
+            now.getTime() - job.createdAt.getTime() > 24 * 60 * 60_000)) {
+          throw new PermanentJobFailure("Expired email job. Reissue from the original record.");
+        }
         switch (job.jobType) {
           // ─── Existing ──────────────────────────────────────────────────
           case "INACTIVE_USER_CLEANUP":
@@ -39,32 +57,31 @@ export class JobRunner {
             break;
 
           // ─── Phase 6: Email dispatch & retry ───────────────────────────
-          case "SEND_EMAIL": {
-            const p = job.payload as any;
-            if (p?.to && p?.templateKey) {
-              const { sendTransactionalEmail } = await import("@/lib/email/service");
-              await sendTransactionalEmail({
-                to: p.to,
-                templateKey: p.templateKey,
-                variables: p.variables,
-                eventKey: p.eventKey || p.idempotencyKey,
-                metadata: p.metadata,
-              });
-            }
+          case "CONTRACT_DELIVERY": {
+            const { id, sentAt, appUrl } = job.payload as { id: string; sentAt: string; appUrl: string };
+            const { retryContractDelivery } = await import("../contracts/send");
+            await retryContractDelivery(id, sentAt, appUrl);
             break;
           }
 
+          case "SEND_EMAIL":
           case "EMAIL_RETRY": {
             const p = job.payload as any;
-            if (p?.to && p?.templateKey) {
-              const { sendTransactionalEmail } = await import("@/lib/email/service");
-              await sendTransactionalEmail({
-                to: p.to,
-                templateKey: p.templateKey,
-                variables: p.variables,
-                eventKey: p.eventKey || p.idempotencyKey,
-                metadata: { ...p.metadata, retried: true },
-              });
+            if (typeof p?.to !== "string" || typeof p.templateKey !== "string" ||
+                sensitiveMail(p.templateKey, p) || isDocumentMail(p.templateKey) || p.attachments) {
+              throw new PermanentJobFailure("Invalid or sensitive legacy mail job. Reissue from the original record.");
+            }
+            const { sendTransactionalEmail } = await import("@/lib/email/service");
+            const result = await sendTransactionalEmail({
+              to: p.to, templateKey: p.templateKey, variables: p.variables, replyTo: p.replyTo,
+              eventKey: p.idempotencyKey || p.eventKey || "job:" + job.id,
+              metadata: { ...p.metadata, retried: true }, fromQueue: true,
+            });
+            if (!accepted(result)) {
+              if (!result || !("retryable" in result && result.retryable)) {
+                throw new PermanentJobFailure("Email rejected. Check the provider and send log.");
+              }
+              throw new Error("Transient email delivery failure.");
             }
             break;
           }
@@ -248,18 +265,19 @@ export class JobRunner {
 
         await db.backgroundJob.update({
           where: { id: job.id },
-          data: { status: "COMPLETED", completedAt: new Date() },
+          data: { status: "COMPLETED", completedAt: new Date(), error: null },
         });
         results.push({ id: job.id, status: "COMPLETED", jobType: job.jobType });
       } catch (err: unknown) {
-        const isFailed = job.attempts + 1 >= job.maxAttempts;
-        const msg = err instanceof Error ? (err as Error).message : String(err);
+        const isFailed = err instanceof PermanentJobFailure || job.attempts + 1 >= job.maxAttempts;
+        const msg = mailTypes.includes(job.jobType) && !(err instanceof PermanentJobFailure)
+          ? "Mail job failed. Check the delivery log." : err instanceof Error ? err.message : String(err);
         await db.backgroundJob.update({
           where: { id: job.id },
           data: {
             status: isFailed ? "FAILED" : "PENDING",
             error: msg,
-            scheduledAt: isFailed ? undefined : new Date(Date.now() + 2 * 60_000),
+            scheduledAt: isFailed ? undefined : new Date(Date.now() + Math.min(60, 5 * 2 ** job.attempts) * 60_000),
           },
         });
         results.push({ id: job.id, status: isFailed ? "FAILED" : "RETRY", jobType: job.jobType, error: msg });

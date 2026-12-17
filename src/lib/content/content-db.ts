@@ -1,3 +1,4 @@
+import { CONTACT_CONFIG } from "../../config/contact";
 import { db } from "@/lib/db";
 import { COMPANY_STATS } from "@/data/company-stats";
 import { servicesData, getServiceBySlug as getStaticServiceBySlug, ServiceData } from "@/data/services";
@@ -281,7 +282,7 @@ export const DEFAULT_ABOUT_CONTENT: AboutPageContent = {
     city: "Lalganj",
     state: "Bihar",
     country: "India",
-    email: "contact@axivontech.in",
+    email: CONTACT_CONFIG.email,
     phone: "+91 91572 26367",
     businessHours: "Monday – Saturday: 09:00 AM – 06:00 PM IST",
     socialLinks: {
@@ -295,7 +296,7 @@ export const DEFAULT_ABOUT_CONTENT: AboutPageContent = {
 export const DEFAULT_COMPANY_INFO: CompanyInfo = {
   name: "Axivon Technologies",
   tagline: "Engineering Tomorrow's Infrastructure",
-  email: "contact@axivontech.in",
+  email: CONTACT_CONFIG.email,
   phone: "+91 91572 26367",
   address: "0258, Repura Main Highway, Repura, Lalganj, District Vaishali, Bihar – 844121, India",
   websiteUrl: "https://axivontech.in",
@@ -563,6 +564,7 @@ export async function getAboutPageContent(): Promise<AboutPageContent> {
         contactInfo: {
           ...DEFAULT_ABOUT_CONTENT.contactInfo,
           ...(data.contactInfo || {}),
+          email: CONTACT_CONFIG.email,
           socialLinks: {
             ...DEFAULT_ABOUT_CONTENT.contactInfo.socialLinks,
             ...(data.contactInfo?.socialLinks || {}),
@@ -590,6 +592,7 @@ export async function getCompanyInfo(): Promise<CompanyInfo> {
       return {
         ...DEFAULT_COMPANY_INFO,
         ...(setting.data as Partial<CompanyInfo>),
+        email: CONTACT_CONFIG.email,
       };
     }
   } catch (error) {
@@ -773,41 +776,63 @@ export async function getPublishedIndustries(): Promise<IndustryItem[]> {
   return DEFAULT_INDUSTRIES;
 }
 
+function mapBlogPostRecord(a: {
+  slug: string;
+  title: string;
+  excerpt: string;
+  content: string;
+  coverImage: string | null;
+  category: string;
+  tags: string[];
+  metaTitle: string | null;
+  metaDescription: string | null;
+  readingTimeMin: number;
+  publishedAt: Date | null;
+  createdAt: Date;
+  author?: { name: string | null } | null;
+}): BlogPost {
+  const image = a.coverImage || "/assets/images/services/web-development.jpg";
+  return {
+    slug: a.slug,
+    title: a.title,
+    excerpt: a.excerpt,
+    category: a.category as any,
+    publishedDate: a.publishedAt
+      ? a.publishedAt.toISOString().split("T")[0]
+      : a.createdAt.toISOString().split("T")[0],
+    author: {
+      name: a.author?.name || "Axivon Engineering Team",
+      role: "Core Engineering",
+      avatar: "/assets/images/team/vikas-kumar-founder.jpg",
+    },
+    readingTime: `${a.readingTimeMin || 5} min read`,
+    featuredImage: image,
+    featuredImageAlt: a.title,
+    featured: false,
+    keywords: a.tags || [],
+    metaTitle: a.metaTitle || a.title,
+    metaDescription: a.metaDescription || a.excerpt,
+    canonicalUrl: `https://axivontech.in/blog/${a.slug}`,
+    ogImage: image,
+    toc: [],
+    relatedSlugs: [],
+    contentHtml: a.content,
+  };
+}
+
 /**
  * Retrieves published blog articles.
  */
 export async function getPublishedArticles(): Promise<BlogPost[]> {
   try {
-    const dbArticles = await db.websiteArticle.findMany({
+    const dbArticles = await db.blogPost.findMany({
       where: { status: "PUBLISHED" },
       orderBy: { publishedAt: "desc" },
+      include: { author: { select: { name: true } } },
     });
 
     if (dbArticles.length > 0) {
-      return dbArticles.map((a) => ({
-        slug: a.slug,
-        title: a.title,
-        excerpt: a.excerpt,
-        category: a.category as any,
-        publishedDate: a.publishedAt ? a.publishedAt.toISOString().split("T")[0] : a.createdAt.toISOString().split("T")[0],
-        author: {
-          name: a.authorName,
-          role: a.authorRole,
-          avatar: a.authorAvatar || "/assets/images/team/vikas-kumar-founder.jpg",
-        },
-        readingTime: a.readingTime,
-        featuredImage: a.featuredImage,
-        featuredImageAlt: a.featuredImageAlt || a.title,
-        featured: a.featured,
-        keywords: a.keywords,
-        metaTitle: a.metaTitle || a.title,
-        metaDescription: a.metaDescription || a.excerpt,
-        canonicalUrl: a.canonicalUrl || `https://axivontech.in/blog/${a.slug}`,
-        ogImage: a.featuredImage,
-        toc: [],
-        relatedSlugs: [],
-        contentHtml: a.contentHtml,
-      }));
+      return dbArticles.map(mapBlogPostRecord);
     }
   } catch (error) {
     // Fall back to static
@@ -820,37 +845,13 @@ export async function getPublishedArticles(): Promise<BlogPost[]> {
  */
 export async function getPublishedArticleBySlug(slug: string): Promise<BlogPost | null> {
   try {
-    const article = await db.websiteArticle.findFirst({
+    const article = await db.blogPost.findFirst({
       where: { slug, status: "PUBLISHED" },
+      include: { author: { select: { name: true } } },
     });
 
     if (article) {
-      return {
-        slug: article.slug,
-        title: article.title,
-        excerpt: article.excerpt,
-        category: article.category as any,
-        publishedDate: article.publishedAt
-          ? article.publishedAt.toISOString().split("T")[0]
-          : article.createdAt.toISOString().split("T")[0],
-        author: {
-          name: article.authorName,
-          role: article.authorRole,
-          avatar: article.authorAvatar || "/assets/images/team/vikas-kumar-founder.jpg",
-        },
-        readingTime: article.readingTime,
-        featuredImage: article.featuredImage,
-        featuredImageAlt: article.featuredImageAlt || article.title,
-        featured: article.featured,
-        keywords: article.keywords,
-        metaTitle: article.metaTitle || article.title,
-        metaDescription: article.metaDescription || article.excerpt,
-        canonicalUrl: article.canonicalUrl || `https://axivontech.in/blog/${article.slug}`,
-        ogImage: article.featuredImage,
-        toc: [],
-        relatedSlugs: [],
-        contentHtml: article.contentHtml,
-      };
+      return mapBlogPostRecord(article);
     }
   } catch (error) {
     // Fall back to static

@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { PRICING_PACKAGES } from "@/config/pricing";
-import { dispatchEmailsAfterResponse, getEmailConfig } from "@/lib/email/dispatch";
+import { dispatchEmailWithStatus, getEmailConfig } from "@/lib/email/dispatch";
+import { getAppUrl } from "@/config/website-url";
 import { AIToolDefinition, AIToolResult, AIWorkerContext } from "@/lib/ai/types";
 
 /**
@@ -293,7 +294,7 @@ export const captureLeadTool: AIToolDefinition = {
         console.warn("[capture_lead] Non-blocking in-app notification warning:", notifErr);
       }
 
-      // 2. Dispatch Confirmation Emails (Non-blocking Next.js after())
+      let emailSent = false;
       try {
         const emailConfig = getEmailConfig();
         const emailsToDispatch = [
@@ -312,7 +313,7 @@ export const captureLeadTool: AIToolDefinition = {
               message: requirement.trim(),
               source: "WEBSITE_CHATBOT",
               leadCode,
-              link: `${process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in"}/admin/crm/leads/${createdLead?.id || leadCode}`,
+              link: `${getAppUrl()}/admin/crm/leads/${createdLead?.id || leadCode}`,
             },
             metadata: {
               leadId: createdLead?.id,
@@ -341,7 +342,8 @@ export const captureLeadTool: AIToolDefinition = {
           },
         ];
 
-        dispatchEmailsAfterResponse(emailsToDispatch);
+        const [, acknowledgment] = await Promise.all(emailsToDispatch.map(email => dispatchEmailWithStatus(email)));
+        emailSent = acknowledgment.emailSent;
       } catch (emailErr) {
         console.error("[capture_lead] Non-blocking email dispatch warning:", emailErr);
       }
@@ -354,12 +356,12 @@ export const captureLeadTool: AIToolDefinition = {
           leadId: createdLead?.id,
           name: name.trim(),
           email: normalizedEmail,
-          emailSent: true,
+          emailSent,
         },
         actionCard: {
           type: "LEAD_CAPTURED",
           leadCode,
-          emailSent: true,
+          emailSent,
           leadId: createdLead?.id,
         },
       };

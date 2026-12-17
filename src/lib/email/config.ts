@@ -3,13 +3,13 @@
  * 
  * Official Sender Identity:
  * - Sender Name: Axivon Technologies
- * - Sender Email: axivontech.in@gmail.com
- * - Reply-To: axivontech.in@gmail.com
+ * - Sender Email: info@axivontech.in
+ * - Reply-To: info@axivontech.in
  * - Internal Business Notification Recipient: info@axivontech.in
  */
 
 export interface EmailConfiguration {
-  provider: "gmail-smtp" | "resend" | "webhook" | "console";
+  provider: "unconfigured" | "gmail-smtp" | "resend" | "brevo" | "webhook" | "console";
   senderName: string;
   senderEmail: string;
   replyTo: string;
@@ -20,6 +20,7 @@ export interface EmailConfiguration {
   smtpUser: string;
   smtpAppPassword?: string;
   resendApiKey?: string;
+  brevoApiKey?: string;
   webhookUrl?: string;
   webhookSecret?: string;
   emailMode: "production" | "test" | "sandbox";
@@ -30,54 +31,80 @@ export interface EmailConfiguration {
   timezone: string;
 }
 
-export function getEmailConfig(): EmailConfiguration {
-  const provider = (process.env.EMAIL_PROVIDER as EmailConfiguration["provider"]) || "gmail-smtp";
-  const emailMode = (process.env.EMAIL_MODE as EmailConfiguration["emailMode"]) || 
-    (process.env.NODE_ENV === "production" ? "production" : "test");
+function parseFromHeader(rawFrom?: string): { name?: string; email?: string } {
+  const val = (rawFrom || "").trim();
+  if (!val) return {};
+  const match = /^"?([^"<]+)"?\s*<([^>]+)>$/.exec(val);
+  if (match) {
+    return { name: match[1].trim(), email: match[2].trim() };
+  }
+  if (val.includes("@")) {
+    return { email: val };
+  }
+  return {};
+}
 
-  return {
-    provider,
-    senderName: process.env.EMAIL_FROM_NAME || "Axivon Technologies",
-    senderEmail: process.env.EMAIL_FROM_ADDRESS || process.env.EMAIL_FROM || "axivontech.in@gmail.com",
-    replyTo: process.env.EMAIL_REPLY_TO || "axivontech.in@gmail.com",
+export function getEmailConfig(): EmailConfiguration {
+  const requested = (process.env.EMAIL_PROVIDER || "auto").trim().toLowerCase();
+  const mode = process.env.EMAIL_MODE?.trim().toLowerCase();
+  const live = mode === "production" || mode === "live" || (!mode && process.env.NODE_ENV === "production");
+  const emailMode = mode === "sandbox" ? "sandbox" :
+    live && process.env.EMAIL_TEST_MODE !== "true" ? "production" : "test";
+  const parsedFrom = parseFromHeader(process.env.EMAIL_FROM);
+
+  const config: EmailConfiguration = {
+    provider: "unconfigured",
+    senderName: process.env.EMAIL_FROM_NAME || parsedFrom.name || "Axivon Technologies",
+    senderEmail:
+      process.env.EMAIL_FROM_ADDRESS ||
+      parsedFrom.email ||
+      "info@axivontech.in",
+    replyTo: process.env.EMAIL_REPLY_TO || "info@axivontech.in",
     internalNotificationEmail: process.env.EMAIL_INTERNAL_NOTIFICATION_TO || process.env.INTERNAL_NOTIFICATION_EMAIL || "info@axivontech.in",
     smtpHost: process.env.SMTP_HOST || process.env.EMAIL_SERVER_HOST || "smtp.gmail.com",
     smtpPort: parseInt(process.env.SMTP_PORT || process.env.EMAIL_SERVER_PORT || "587", 10),
     smtpSecure: process.env.SMTP_SECURE === "true" || process.env.EMAIL_SERVER_SECURE === "true",
-    smtpUser: process.env.SMTP_USER || process.env.EMAIL_SERVER_USER || "axivontech.in@gmail.com",
+    smtpUser: process.env.SMTP_USER || process.env.EMAIL_SERVER_USER || "",
     smtpAppPassword:
       process.env.SMTP_APP_PASSWORD ||
       process.env.SMTP_PASS ||
       process.env.EMAIL_SERVER_PASSWORD ||
       process.env.GMAIL_APP_PASSWORD ||
       undefined,
-    resendApiKey: process.env.RESEND_API_KEY || undefined,
-    webhookUrl: process.env.EMAIL_WEBHOOK_URL || undefined,
-    webhookSecret: process.env.EMAIL_WEBHOOK_SECRET || undefined,
+    resendApiKey: process.env.RESEND_API_KEY?.trim() || undefined,
+    brevoApiKey: process.env.BREVO_API_KEY?.trim() || undefined,
+    webhookUrl: process.env.EMAIL_WEBHOOK_URL?.trim() || undefined,
+    webhookSecret: process.env.EMAIL_WEBHOOK_SECRET?.trim() || undefined,
     emailMode,
-    testRecipient: process.env.EMAIL_INTERNAL_NOTIFICATION_TO || process.env.EMAIL_TEST_RECIPIENT || "info@axivontech.in",
+    testRecipient: process.env.EMAIL_TEST_RECIPIENT || process.env.EMAIL_INTERNAL_NOTIFICATION_TO || "info@axivontech.in",
     companyName: "Axivon Technologies",
     companyWebsite: process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in",
-    companyPhone: "+91 91572 26367",
+    companyPhone: process.env.AXIVON_SUPPORT_PHONE || "+91 91572 26367",
     timezone: "Asia/Kolkata",
   };
+
+  const available: EmailConfiguration["provider"][] = [];
+  if (config.resendApiKey) available.push("resend");
+  if (config.brevoApiKey) available.push("brevo");
+  if (config.webhookUrl?.startsWith("https://")) available.push("webhook");
+  if (!isWorker() && config.smtpUser && config.smtpAppPassword?.trim()) available.push("gmail-smtp");
+
+  // Never select Node's pooled Nodemailer transport inside the Worker.
+  const preference = requested === "smtp" ? "gmail-smtp" : requested;
+  config.provider = preference === "console" ? "console"
+    : available.find(provider => provider === preference) ?? available[0] ?? "unconfigured";
+  return config;
 }
 
-/**
- * Returns true if real outbound delivery credentials (Gmail SMTP, Resend, or Webhook) are available.
- */
+export function isWorker() {
+  return "WebSocketPair" in globalThis || globalThis.navigator?.userAgent === "Cloudflare-Workers";
+}
+
 export function isOutboundEmailConfigured(): boolean {
-  const config = getEmailConfig();
-  if (config.smtpUser && config.smtpAppPassword) return true;
-  if (config.resendApiKey) return true;
-  if (config.webhookUrl) return true;
-  return false;
+  const provider = getEmailConfig().provider;
+  return provider !== "unconfigured" && provider !== "console";
 }
 
-/**
- * Returns true if testing mode is active (external sends are routed to test recipient or simulated).
- */
 export function isEmailTestMode(): boolean {
-  const config = getEmailConfig();
-  return config.emailMode === "test" || config.emailMode === "sandbox";
+  return getEmailConfig().emailMode !== "production";
 }

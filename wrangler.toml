@@ -1,0 +1,85 @@
+name = "axivon-backend"
+main = "src/worker.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+# ─── Production Custom Domain Routing ────────────────────────────────────────
+routes = [
+  { pattern = "api.axivontech.in", custom_domain = true, zone_id = "ce98408dd6dce00a5acaccd6596690c1" }
+]
+
+[assets]
+directory = "./docs"
+binding = "API_DOCS"
+run_worker_first = true
+
+# ─── Observability & Real-Time Logs ──────────────────────────────────────────
+[observability]
+enabled = true
+
+# ─── Smart Placement (Lowest Latency to Neon PostgreSQL DB) ───────────────────
+[placement]
+mode = "smart"
+
+# ─── Scheduled Automated Cron Triggers ───────────────────────────────────────
+# "0 * * * *"   -> Hourly task, report, and shift reminders
+# "30 20 * * *" -> Daily 20:30 UTC / midnight IST auto-close of open shifts
+[triggers]
+crons = ["0 * * * *", "30 20 * * *", "*/5 * * * *"]
+
+# ─── Cloudflare R2 Media Bucket Binding ───────────────────────────────────────
+[[r2_buckets]]
+binding = "STORAGE_BUCKET"
+bucket_name = "axivon-media-prod"
+
+# ─── Cloudflare R2 Private Document Vault Binding ────────────────────────────
+# Setup:
+#   1. Create private bucket: npx wrangler r2 bucket create axivon-vault-prod
+#   2. Keep public access DISABLED (no R2.dev subdomain, no custom public domain)
+#   3. Local dev (`wrangler dev`) simulates AXIVON_VAULT locally; Node dev falls back to ./uploads/
+[[r2_buckets]]
+binding = "AXIVON_VAULT"
+bucket_name = "axivon-vault-prod"
+
+# ─── Non-Sensitive Public Environment Variables ──────────────────────────────
+[vars]
+NODE_ENV = "production"
+API_BASE_URL = "https://api.axivontech.in/api/v1"
+FRONTEND_URL = "https://axivontech.in"
+CORS_ORIGINS = "https://axivontech.in,https://www.axivontech.in"
+ALLOWED_ORIGINS = "https://axivontech.in,https://www.axivontech.in"
+COOKIE_DOMAIN = ".axivontech.in"
+
+# Storage Settings
+STORAGE_PROVIDER = "r2"
+R2_BUCKET_NAME = "axivon-media-prod"
+R2_PUBLIC_URL = "https://media.axivontech.in"
+
+# Transactional Email Settings
+# HTTP credentials are Worker secrets. SMTP is only available in local Node.
+EMAIL_PROVIDER = "auto"
+EMAIL_MODE = "production"
+EMAIL_FROM = "info@axivontech.in"
+EMAIL_FROM_NAME = "Axivon Technologies"
+EMAIL_REPLY_TO = "info@axivontech.in"
+INTERNAL_NOTIFICATION_EMAIL = "info@axivontech.in"
+
+# AI Copilot Model
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+# Mobile App Release Gates & Play Integrity
+PLAY_INTEGRITY_PACKAGE_NAME = "com.axivon.app"
+DISABLE_PLAY_INTEGRITY = "false"
+MOBILE_MIN_ANDROID_VERSION = "1.0.0"
+MOBILE_MIN_ANDROID_BUILD = "10"
+MOBILE_LATEST_ANDROID_VERSION = "1.0.4"
+MOBILE_LATEST_ANDROID_BUILD = "14"
+MOBILE_FORCE_UPDATE = "false"
+MAINTENANCE_MODE = "false"
+MAINTENANCE_MESSAGE = "Axivon systems are undergoing scheduled maintenance. Please check back shortly."
+PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.axivon.app"
+
+[[rules]]
+type = "Data"
+globs = ["**/*.ttf", "**/lib/pdf/assets/*.png", "**/lib/pdf/assets/*.jpg"]
+fallthrough = true

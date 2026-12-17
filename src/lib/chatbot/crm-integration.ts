@@ -146,13 +146,19 @@ export async function createChatbotLead(
       console.error("[Chatbot CRM] Notification dispatch skipped:", notifErr);
     }
 
-    // Attempt email notification in non-test environments
+    // Dispatch email notifications via Worker-safe background dispatcher
     if (process.env.NODE_ENV !== "test" && !process.env.VITEST) {
       try {
-        const { EmailService } = await import("@/lib/email/service");
-        await EmailService.send({
-          to: process.env.COMPANY_CONTACT_EMAIL || "info@axivontech.in",
+        const { dispatchEmailAfterResponse, getEmailConfig } = await import("@/lib/email/dispatch");
+        const { getAppUrl } = await import("@/config/website-url");
+        const appUrl = getAppUrl();
+        const emailConfig = getEmailConfig();
+
+        dispatchEmailAfterResponse({
+          to: emailConfig.internalNotificationEmail,
           templateKey: "NEW_WEBSITE_LEAD",
+          type: "INQUIRY_RECEIVED",
+          eventKey: `chatbot_lead_internal:${lead.id}`,
           variables: {
             name: lead.name,
             email: lead.email,
@@ -162,11 +168,37 @@ export async function createChatbotLead(
             message: messageContent || "N/A",
             source: "WEBSITE_CHATBOT",
             leadCode: lead.leadCode,
-            link: `${process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in"}/admin/crm/leads/${lead.id}`,
+            link: `${appUrl}/admin/crm/leads/${lead.id}`,
+          },
+          metadata: {
+            leadId: lead.id,
+            leadCode: lead.leadCode,
+            source: "WEBSITE_CHATBOT",
           },
         });
+
+        if (lead.email && !lead.email.endsWith(".local")) {
+          dispatchEmailAfterResponse({
+            to: lead.email,
+            templateKey: "CONTACT_ENQUIRY_ACK",
+            type: "INQUIRY_RECEIVED",
+            eventKey: `chatbot_lead_ack:${lead.id}`,
+            variables: {
+              name: lead.name,
+              email: lead.email,
+              phone: lead.phone || "N/A",
+              service: lead.serviceInterest || "Software Consultation",
+              leadCode: lead.leadCode,
+            },
+            metadata: {
+              leadId: lead.id,
+              leadCode: lead.leadCode,
+              source: "WEBSITE_CHATBOT",
+            },
+          });
+        }
       } catch (emailErr) {
-        console.error("[Chatbot CRM] Email delivery failed:", emailErr);
+        console.error("[Chatbot CRM] Email dispatch failed:", emailErr);
       }
     }
 

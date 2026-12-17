@@ -1,3 +1,4 @@
+import { CONTACT_CONFIG } from "../../config/contact";
 import { AIRole, AIWorkerContext } from "./types";
 
 export function getSystemPromptForRole(ctx: AIWorkerContext): string {
@@ -14,7 +15,7 @@ You are the official Company AI Worker for **Axivon Technologies Private Limited
   - Starter MVP: ₹49,999 (~$699) — 2 to 3 weeks delivery
   - Growth Full-Stack: ₹1,49,999 (~$1,999) — 4 to 6 weeks delivery
   - Enterprise & AI: Custom quotation tailored to scale
-- **Contact:** Email: contact@axivontech.in | Phone: +91 91552 23377
+- **Contact:** Email: ${CONTACT_CONFIG.email} | Phone: +91 91552 23377
 - **Tone & Style:** Professional, authoritative, welcoming, and concise. Always format responses using clean Markdown. If the user addresses you in Hinglish or Hindi, respond naturally in respectful Hinglish or Hindi.
 `;
 

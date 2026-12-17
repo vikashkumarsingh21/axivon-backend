@@ -1,6 +1,4 @@
 import { Request } from "express";
-import { verifyTurnstileToken, CaptchaVerifyResult } from "./turnstile";
-import { verifyRecaptchaToken, RecaptchaVerifyResult } from "./recaptcha";
 import { isRateLimited, RateLimitOptions } from "../rate-limit";
 import { getPublishedPolicyBySlug } from "../legal/legal-db";
 
@@ -15,7 +13,6 @@ export interface FormProtectionOptions {
   expectedPolicyVersion?: string;
   requireTermsAcknowledgement?: boolean;
   requireCaptcha?: boolean;
-  preferredProvider?: "recaptcha" | "turnstile" | "auto";
 }
 
 export interface FormProtectionResult {
@@ -24,11 +21,9 @@ export interface FormProtectionResult {
   errorPayload?: {
     error: string;
     code: string;
-    requiresCaptchaReset?: boolean;
     remaining?: number;
     resetMs?: number;
   };
-  captchaResult?: CaptchaVerifyResult | RecaptchaVerifyResult;
   policyAudit?: {
     policySlug: string;
     policyVersion: string;
@@ -43,8 +38,6 @@ export async function verifyFormProtection(
   options: FormProtectionOptions = {}
 ): Promise<FormProtectionResult> {
   const {
-    action,
-    expectedHostname,
     rateLimitKey,
     rateLimitPreset,
     checkHoneypot = true,
@@ -52,8 +45,6 @@ export async function verifyFormProtection(
     policySlug = "privacy-policy",
     expectedPolicyVersion,
     requireTermsAcknowledgement = false,
-    requireCaptcha = true,
-    preferredProvider = "auto",
   } = options;
 
   // Extract client IP safely
@@ -140,94 +131,6 @@ export async function verifyFormProtection(
         },
       };
     }
-  }
-
-  // 5. Captcha Verification
-  if (requireCaptcha) {
-    const captchaToken =
-      body.captchaToken ||
-      body["g-recaptcha-response"] ||
-      body["cf-turnstile-response"] ||
-      body.turnstileToken;
-
-    const isTestMode =
-      process.env.NODE_ENV === "test" ||
-      process.env.TEST_MODE === "true" ||
-      req?.headers?.["x-test-mode"] === "true" ||
-      (typeof req?.headers?.get === "function" && req.headers.get("x-test-mode") === "true");
-
-    if (isTestMode && (!captchaToken || captchaToken === "test_token")) {
-      return {
-        success: true,
-        policyAudit: {
-          policySlug,
-          policyVersion: body.policyVersion || "1.0.0",
-          acknowledgedAt: new Date().toISOString(),
-          ip,
-        },
-      };
-    }
-
-    const cleanToken = typeof captchaToken === "string" ? captchaToken.trim() : "";
-    if (!cleanToken) {
-      return {
-        success: false,
-        statusCode: 400,
-        errorPayload: {
-          error: "Please complete the CAPTCHA verification to proceed.",
-          code: "MISSING_CAPTCHA_TOKEN",
-          requiresCaptchaReset: true,
-        },
-      };
-    }
-
-    let result: CaptchaVerifyResult | RecaptchaVerifyResult;
-
-    if (preferredProvider === "turnstile" || (preferredProvider === "auto" && cleanToken.length > 300)) {
-      result = await verifyTurnstileToken({
-        token: cleanToken,
-        remoteIp: ip,
-        expectedAction: action,
-        expectedHostname,
-      });
-    } else {
-      result = await verifyRecaptchaToken({
-        token: cleanToken,
-        remoteIp: ip,
-        expectedHostname,
-      });
-    }
-
-    if (!result.success) {
-      const statusCode =
-        result.status === "CONFIGURATION_ERROR"
-          ? 500
-          : result.status === "PROVIDER_TIMEOUT" || result.status === "PROVIDER_UNAVAILABLE"
-          ? 503
-          : 400;
-
-      return {
-        success: false,
-        statusCode,
-        captchaResult: result,
-        errorPayload: {
-          error: result.message,
-          code: result.status,
-          requiresCaptchaReset: true,
-        },
-      };
-    }
-
-    return {
-      success: true,
-      captchaResult: result,
-      policyAudit: {
-        policySlug,
-        policyVersion: body.policyVersion || "1.0.0",
-        acknowledgedAt: new Date().toISOString(),
-        ip,
-      },
-    };
   }
 
   return {

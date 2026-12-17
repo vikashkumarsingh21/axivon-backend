@@ -1,6 +1,13 @@
+import { randomUUID } from "node:crypto";
+import { isDocumentMail, logType, sensitiveMail } from "./delivery";
 import { db } from "@/lib/db";
 import { getEmailConfig, isOutboundEmailConfigured, isEmailTestMode } from "./config";
-import { deliverEmailMessage, verifyEmailTransport, DeliveryResult } from "./transport";
+import {
+  deliverEmailMessage,
+  verifyEmailTransport,
+  DeliveryResult,
+  type EmailAttachment,
+} from "./transport";
 import { renderEmailTemplate } from "./templates";
 
 export interface SendTransactionalEmailOptions {
@@ -12,9 +19,11 @@ export interface SendTransactionalEmailOptions {
   metadata?: Record<string, unknown>;
   replyTo?: string;
   maxRetries?: number;
+  fromQueue?: boolean;
   clientId?: string;
   projectId?: string;
   type?: any; // EmailType
+  attachments?: EmailAttachment[];
 }
 
 export { isOutboundEmailConfigured, verifyEmailTransport };
@@ -24,7 +33,7 @@ export { isOutboundEmailConfigured, verifyEmailTransport };
  * 
  * - Enforces idempotency to prevent duplicate emails from button double-clicks or retries.
  * - Records transactional delivery logs in EmailLog.
- * - Multi-provider transport (Gmail SMTP -> Resend -> Webhook -> Console).
+ * - Resolves a compatible transport for the current runtime.
  * - Automatic background retry for temporary network/server glitches.
  * - Non-blocking: failures are logged and retried; they never throw uncaught errors to caller.
  */
@@ -34,7 +43,7 @@ export async function sendTransactionalEmail(options: SendTransactionalEmailOpti
     templateKey,
     variables = {},
     eventKey,
-    idempotencyKey = eventKey,
+    idempotencyKey = eventKey || (typeof options.metadata?.idempotencyKey === "string" ? options.metadata.idempotencyKey : randomUUID()),
     metadata = {},
     replyTo,
   } = options;
@@ -42,14 +51,12 @@ export async function sendTransactionalEmail(options: SendTransactionalEmailOpti
   const config = getEmailConfig();
   const normalizedTo = to.trim().toLowerCase();
 
-  // 1. Basic recipient validation
-  if (!normalizedTo || !normalizedTo.includes("@")) {
-    console.warn(`[EmailService] Invalid recipient email address suppressed: "${to}"`);
-    return null;
-  }
+  if (!normalizedTo || !normalizedTo.includes("@")) return null;
+  const confidential = sensitiveMail(templateKey, variables) || sensitiveMail("", metadata);
+  const testing = isEmailTestMode();
 
   // 2. Idempotency Check: Prevent duplicate email dispatch for same business event within 24h
-  if (idempotencyKey && db?.emailLog?.findFirst) {
+  if (!testing && idempotencyKey && db?.emailLog?.findFirst) {
     try {
       const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
       const existing = await db.emailLog.findFirst({
@@ -58,14 +65,16 @@ export async function sendTransactionalEmail(options: SendTransactionalEmailOpti
           templateKey,
           sentAt: { gte: oneDayAgo },
           status: "SENT",
+          // Another contract may have been delivered between an initial send and a broker retry.
+          metadata: { path: ["idempotencyKey"], equals: idempotencyKey },
         },
         orderBy: { sentAt: "desc" },
       });
 
       if (existing && existing.metadata && typeof existing.metadata === "object") {
         const meta = existing.metadata as Record<string, unknown>;
-        if (meta.idempotencyKey === idempotencyKey || meta.eventKey === idempotencyKey) {
-          console.log(`[EmailService] Duplicate suppressed for eventKey "${idempotencyKey}" to ${normalizedTo}`);
+        if (!meta.isTestMode && (meta.idempotencyKey === idempotencyKey || meta.eventKey === idempotencyKey)) {
+
           return existing;
         }
       }
@@ -80,7 +89,7 @@ export async function sendTransactionalEmail(options: SendTransactionalEmailOpti
   let text: string | undefined;
 
   let dbTemplate: any = null;
-  if (db?.communicationTemplate?.findFirst) {
+  if (templateKey !== "MAIL_DIAGNOSTIC" && db?.communicationTemplate?.findFirst) {
     try {
       dbTemplate = await db.communicationTemplate.findFirst({
         where: { key: templateKey, isActive: true },
@@ -89,7 +98,7 @@ export async function sendTransactionalEmail(options: SendTransactionalEmailOpti
       // ignore
     }
   }
-  if (!dbTemplate && db?.emailTemplate?.findUnique) {
+  if (templateKey !== "MAIL_DIAGNOSTIC" && !dbTemplate && db?.emailTemplate?.findUnique) {
     try {
       dbTemplate = await db.emailTemplate.findUnique({
         where: { key: templateKey },
@@ -118,25 +127,29 @@ export async function sendTransactionalEmail(options: SendTransactionalEmailOpti
 
   // 4. Attempt Outbound Delivery
   let deliveryResult: DeliveryResult;
-  try {
-    deliveryResult = await deliverEmailMessage({
-      to: normalizedTo,
-      subject,
-      html,
-      text,
-      replyTo,
-      eventKey: idempotencyKey,
-      metadata,
+  const blocked = testing && !metadata.testRun && (confidential || options.attachments?.length);
+  if (blocked) {
+    deliveryResult = { success: false, provider: config.provider, recipientUsed: normalizedTo,
+      isTestMode: true, error: "Credentials and attachments cannot be redirected in test mode." };
+  } else {
+    const send = () => deliverEmailMessage({
+      to: normalizedTo, subject, html, text, replyTo, eventKey: idempotencyKey,
+      metadata, attachments: options.attachments,
     });
-  } catch (deliveryErr: unknown) {
-    deliveryResult = {
-      success: false,
-      provider: config.provider,
-      recipientUsed: normalizedTo,
-      isTestMode: isEmailTestMode(),
-      error: (deliveryErr as Error).message,
-    };
+    deliveryResult = await send();
+    // Keep credentials and files out of the queue. Retry a temporary rejection in memory.
+    if (deliveryResult.retryable && !options.fromQueue && !testing && !metadata.testRun &&
+        (confidential || options.attachments?.length) && deliveryResult.provider === "resend" &&
+        !deliveryResult.error?.includes("429")) {
+      await new Promise(resolve => setTimeout(resolve, 350));
+      deliveryResult = await send();
+    }
   }
+
+  const sent = deliveryResult.success && !deliveryResult.isTestMode;
+  const status = sent ? "SENT" : deliveryResult.success ? "TEST" : "FAILED";
+  const failure = deliveryResult.error ?? (deliveryResult.isTestMode ? "Test mode does not deliver to the requested recipient." : null);
+  if (!deliveryResult.success) console.warn("[Mail]", deliveryResult.provider, failure);
 
   // 5. Record Transactional Outbox Log
   let logRecord = null;
@@ -151,15 +164,15 @@ export async function sendTransactionalEmail(options: SendTransactionalEmailOpti
           toEmail: normalizedTo,
           recipientEmail: normalizedTo,
           templateKey,
-          type: options.type || (metadata?.type as any) || null,
+          type: logType(options.type ?? metadata?.type),
           clientId: options.clientId || (metadata?.clientId as string) || null,
           projectId: options.projectId || (metadata?.projectId as string) || null,
           providerMessageId: deliveryResult.messageId || null,
           subject,
-          status: deliveryResult.success ? "SENT" : "FAILED",
+          status,
           error: sanitizedError,
           metadata: {
-            ...metadata,
+            ...(sensitiveMail("", metadata) ? {} : metadata),
             idempotencyKey,
             eventKey,
             provider: deliveryResult.provider,
@@ -171,12 +184,15 @@ export async function sendTransactionalEmail(options: SendTransactionalEmailOpti
         },
       });
     } catch (dbErr: unknown) {
-      console.error("[EmailService] Failed to record EmailLog:", (dbErr as Error).message);
+      console.error("[EmailService] Could not record the email delivery status.");
     }
   }
 
   // 6. Enqueue Background Retry if delivery failed
-  if (!deliveryResult.success && logRecord) {
+  // Document routes own the verified attachment and dispatch state. A generic
+  // retry job only carries template variables and would send a letter without its PDF.
+  if (!deliveryResult.success && deliveryResult.retryable && !options.fromQueue && !testing && !metadata.testRun &&
+      !confidential && !isDocumentMail(templateKey) && !options.attachments?.length && options.maxRetries !== 0) {
     try {
       const { JobRunner } = await import("@/lib/jobs/runner");
       await JobRunner.enqueue(
@@ -186,16 +202,32 @@ export async function sendTransactionalEmail(options: SendTransactionalEmailOpti
           templateKey,
           variables,
           idempotencyKey,
-          metadata: { ...metadata, logId: logRecord.id, attempt: 1 },
+          metadata: { ...metadata, logId: logRecord?.id },
+          replyTo,
         },
         new Date(Date.now() + 5 * 60 * 1000) // 5 minutes backoff
       );
     } catch {
-      // Non-critical background failure
+      console.error("[Mail] Could not schedule the email retry.");
     }
   }
 
-  return logRecord;
+  return logRecord
+    ? {
+        ...logRecord,
+        emailSent: sent,
+        retryable: deliveryResult.retryable ?? false,
+        emailProvider: deliveryResult.provider,
+        emailError: failure,
+      }
+    : {
+        id: null,
+        status,
+        emailSent: sent,
+        retryable: deliveryResult.retryable ?? false,
+        emailProvider: deliveryResult.provider,
+        emailError: failure,
+      };
 }
 
 /**
@@ -217,18 +249,9 @@ export class EmailService {
       metadata: (options.metadata as Record<string, unknown>) || undefined,
     });
 
-    return (
-      logRecord || {
-        id: "simulated-email-id",
-        status: "SENT",
-        to: options.to,
-        subject: options.templateKey,
-        body: "",
-        provider: "internal",
-        error: null,
-        metadata: null,
-        createdAt: new Date(),
-      }
-    );
+    if (!logRecord || logRecord.status !== "SENT") {
+      throw new Error("The email provider did not accept the message for its intended recipient.");
+    }
+    return logRecord;
   }
 }

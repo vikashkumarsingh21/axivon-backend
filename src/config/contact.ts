@@ -24,11 +24,16 @@ export interface ContactConfig {
   udyamNumber?: string;
 }
 
+const supportPhone = process.env.AXIVON_SUPPORT_PHONE?.trim() || "+91 9473263768";
+const supportPhoneE164 = supportPhone.replace(/\s+/g, "");
+const supportWhatsapp =
+  process.env.AXIVON_SUPPORT_WHATSAPP?.trim() || supportPhoneE164.replace(/^\+/, "");
+
 export const CONTACT_CONFIG: ContactConfig = {
   email: "info@axivontech.in",
-  phone: "+919473263768",
-  phoneDisplay: "+91 9473263768",
-  whatsappNumber: "919473263768",
+  phone: supportPhoneE164,
+  phoneDisplay: supportPhone,
+  whatsappNumber: supportWhatsapp,
   whatsappMessage: "Hi Axivon, I'd like to discuss a project",
 
   // Business address / registration fields — intentionally undefined until verified

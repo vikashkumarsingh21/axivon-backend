@@ -1,3 +1,4 @@
+import { DEFAULT_GEMINI_MODEL } from "../../config/runtime";
 import { PortalContext, PortalAIResponse, SuggestedAction, PortalRole } from "./types";
 import { executeTool } from "./tool-registry";
 import { sanitizeUserInput } from "@/lib/chatbot/ai-engine";
@@ -317,7 +318,7 @@ export async function processPortalAIChat(
 
   // 3. Check for Gemini API key
   const apiKey = process.env.GEMINI_API_KEY;
-  const modelName = process.env.GEMINI_MODEL || "gemini-1.5-flash";
+  const modelName = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
 
   // If no Gemini key or tool directly handled, use local grounded engine
   if (!apiKey || toolData) {

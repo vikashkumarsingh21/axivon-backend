@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "../../lib/db";
 import { ApiError } from "../../lib/api-error";
 import { asyncHandler } from "../../middleware/error";
-import { requireAuth } from "../../middleware/auth";
+import { requireAuth, requireRole } from "../../middleware/auth";
 import { hashPassword } from "../../lib/auth/password";
 import { signSession } from "../../lib/auth/session";
 
@@ -12,8 +12,8 @@ export const clientRouter = Router();
 // ─── 1. ACTIVATION (POST /api/v1/client/auth/activate) ──────────────────────
 // Public activation endpoint for newly invited clients
 const activationSchema = z.object({
-  token: z.string().min(10, "Activation token is required"),
-  newPassword: z.string().min(8, "Password must be at least 8 characters long"),
+  token: z.string().min(10, "Activation token is required").max(256),
+  newPassword: z.string().min(8, "Password must be at least 8 characters long").max(128, "Password is too long"),
 });
 
 clientRouter.post(
@@ -69,15 +69,9 @@ clientRouter.post(
       sessionId: crypto.randomUUID(),
     });
 
-    const isProduction = process.env.NODE_ENV === "production";
-    res.cookie("axivon_session", sessionToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: "/",
-      ...(process.env.COOKIE_DOMAIN ? { domain: process.env.COOKIE_DOMAIN } : {}),
-    });
+    await db.session.create({ data: { userId: result.id, token: sessionToken, expiresAt: new Date(Date.now() + 7 * 86400000) } });
+    const { getSessionCookieOptions } = await import("../../lib/auth/session");
+    res.cookie("axivon_session", sessionToken, getSessionCookieOptions(req, 7 * 24 * 60 * 60 * 1000));
 
     res.status(200).json({
       success: true,
@@ -87,8 +81,9 @@ clientRouter.post(
   })
 );
 
-// All subsequent client endpoints require authentication
+// All subsequent client endpoints require authentication and explicit client/admin role
 clientRouter.use(requireAuth);
+clientRouter.use(requireRole("CLIENT", "EXECUTIVE", "ADMIN", "FOUNDER", "CO_FOUNDER"));
 
 function verifyClientAccess(req: Request) {
   const user = req.user!;
@@ -150,6 +145,105 @@ clientRouter.patch(
   })
 );
 
+// ─── 2B. CLIENT DASHBOARD SUMMARY (GET /api/v1/client/dashboard) ────────────
+clientRouter.get(
+  "/dashboard",
+  asyncHandler(async (req: Request, res: Response) => {
+    const user = verifyClientAccess(req);
+    const isStaff = ["ADMIN", "FOUNDER", "CO_FOUNDER", "EXECUTIVE"].includes(user.role);
+
+    const directProject = await db.project.findFirst({
+      where: isStaff
+        ? {}
+        : {
+            OR: [
+              { clientUserId: user.id },
+              { client: { userId: user.id } },
+              { client: { email: user.email } },
+            ],
+          },
+      orderBy: { updatedAt: "desc" },
+      include: {
+        contracts: { orderBy: { createdAt: "desc" }, take: 1 },
+        paymentRequests: {
+          orderBy: { createdAt: "desc" },
+          include: { invoice: true },
+        },
+      },
+    });
+
+    if (!directProject) {
+      return res.status(200).json({
+        success: true,
+        data: {
+          activeProject: null,
+          contract: null,
+          billing: { totalCost: 0, paidAmount: 0, remainingBalance: 0, currency: "INR" },
+          latestInvoice: null,
+          pendingPayment: null,
+        },
+      });
+    }
+
+    const latestContract = directProject.contracts[0] || null;
+    const pendingPayment = directProject.paymentRequests.find((pr) => pr.status === "PENDING") || null;
+    const latestPaidWithInvoice =
+      directProject.paymentRequests.find((pr) => pr.status === "PAID" && pr.invoice) || null;
+
+    const totalCost = directProject.quotedAmount || 0;
+    const paidAmount = directProject.paidAmount || 0;
+    const remainingBalance = Math.max(0, totalCost - paidAmount);
+
+    res.status(200).json({
+      success: true,
+      data: {
+        activeProject: {
+          id: directProject.id,
+          title: directProject.title,
+          status: directProject.status,
+          progressPercentage: directProject.progressPercentage,
+          dueDate: directProject.dueDate,
+        },
+        contract: latestContract
+          ? {
+              id: latestContract.id,
+              status: latestContract.status,
+              pdfUrl: `/api/v1/vault/contracts/${latestContract.id}/pdf`,
+              signedAt: latestContract.signedAt,
+              totalCost: latestContract.totalCost,
+              advanceAmount: latestContract.advanceAmount,
+            }
+          : null,
+        billing: {
+          totalCost,
+          paidAmount,
+          remainingBalance,
+          currency: directProject.currency || "INR",
+        },
+        latestInvoice: latestPaidWithInvoice?.invoice
+          ? {
+              id: latestPaidWithInvoice.invoice.id,
+              invoiceNumber: latestPaidWithInvoice.invoice.invoiceNumber,
+              pdfUrl: `/api/v1/vault/invoices/${latestPaidWithInvoice.invoice.id}/pdf`,
+              issuedAt: latestPaidWithInvoice.invoice.issuedAt,
+              amount: latestPaidWithInvoice.amount,
+            }
+          : null,
+        pendingPayment: pendingPayment
+          ? {
+              id: pendingPayment.id,
+              label: pendingPayment.label,
+              amount: pendingPayment.amount,
+              currency: pendingPayment.currency,
+              token: pendingPayment.token,
+              payUrl: `/pay/${pendingPayment.token}`,
+            }
+          : null,
+      },
+    });
+  })
+);
+
 // ─── 3. PROJECTS (GET /api/v1/client/projects & /:id) ───────────────────────
 clientRouter.get(
   "/projects",
@@ -188,17 +282,27 @@ clientRouter.get(
         id: true,
         title: true,
         status: true,
+        quotedAmount: true,
+        paidAmount: true,
+        paymentStatus: true,
+        currency: true,
+        dueDate: true,
         createdAt: true,
         updatedAt: true,
       },
       orderBy: { createdAt: "desc" },
     });
 
+    const enrichedDirectProjects = directProjects.map((p) => ({
+      ...p,
+      remainingBalance: Math.max(0, (p.quotedAmount || 0) - (p.paidAmount || 0)),
+    }));
+
     res.status(200).json({
       success: true,
       data: {
         partnerProjects,
-        directProjects,
+        directProjects: enrichedDirectProjects,
       },
     });
   })
@@ -488,7 +592,11 @@ clientRouter.post(
   "/support",
   asyncHandler(async (req: Request, res: Response) => {
     const user = verifyClientAccess(req);
-    const { title, description, partnerProjectId, severity } = req.body || {};
+    const body = req.body || {};
+    const title = body.title || body.subject;
+    const description = body.description || body.message;
+    const partnerProjectId = body.partnerProjectId || body.projectId || null;
+    const severity = body.severity || body.priority || "MEDIUM";
 
     if (!title?.trim() || !description?.trim()) {
       throw new ApiError(400, "Title and description are required.");
@@ -496,11 +604,11 @@ clientRouter.post(
 
     const issue = await db.qaIssue.create({
       data: {
-        title: title.trim(),
-        description: description.trim(),
+        title: String(title).trim(),
+        description: String(description).trim(),
         reporterId: user.id,
         partnerProjectId: partnerProjectId || null,
-        severity: severity || "MEDIUM",
+        severity: String(severity).toUpperCase(),
         status: "OPEN",
       },
     });

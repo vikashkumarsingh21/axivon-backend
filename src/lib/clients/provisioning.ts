@@ -182,14 +182,14 @@ export async function provisionClientPortalAccount(
   let emailDispatched = false;
   if (activationToken && (isNewUser || clientUser.status === "PENDING_ACTIVATION")) {
     const baseUrl =
-      process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in";
+      process.env.FRONTEND_URL || process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in";
     const activationLink = `${baseUrl}/client/activate?token=${activationToken}`;
 
     try {
       await EmailService.send({
         to: normalizedEmail,
         templateKey: "CLIENT_ACCOUNT_ACTIVATION",
-        eventKey: `client_activation_${clientUser.id}`,
+        eventKey: `client_activation_${clientUser.id}_${Date.now()}`,
         variables: {
           name,
           clientName: name,

@@ -1,3 +1,4 @@
+import { CONTACT_CONFIG } from "../../config/contact";
 import { db } from "@/lib/db";
 import { HIRING_PROCESS_STAGES, CANDIDATE_FAQS, WHY_WORK_PILLARS, CAREERS_PAGE_STATS } from "@/data/careers";
 
@@ -39,7 +40,7 @@ export async function seedInitialCareersData() {
           ctaDescription:
             "We are always looking for driven engineers, designers, and innovators. Submit your profile for future openings or speculative roles.",
           ctaButtonText: "Send Speculative Application",
-          ctaEmail: "careers@axivontech.in",
+          ctaEmail: CONTACT_CONFIG.email,
           seoTitle: "Careers at Axivon Technologies | Engineering & AI Careers",
           seoDescription:
             "Explore engineering, AI/ML, and UI/UX opportunities at Axivon Technologies. Work on production software with mentorship and high-growth potential.",
@@ -219,7 +220,7 @@ export async function getCareersPageSettings() {
     });
 
     if (settings) {
-      return settings;
+      return { ...settings, ctaEmail: CONTACT_CONFIG.email };
     }
   } catch (error) {
     console.warn("[getCareersPageSettings DB Warning]:", error);
@@ -249,7 +250,7 @@ export async function getCareersPageSettings() {
     ctaDescription:
       "We are always looking for driven engineers, designers, and innovators. Submit your profile for future openings or speculative roles.",
     ctaButtonText: "Send Speculative Application",
-    ctaEmail: "careers@axivontech.in",
+    ctaEmail: CONTACT_CONFIG.email,
     seoTitle: "Careers at Axivon Technologies | Engineering & AI Careers",
     seoDescription:
       "Explore engineering, AI/ML, and UI/UX opportunities at Axivon Technologies. Work on production software with mentorship and high-growth potential.",

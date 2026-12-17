@@ -30,6 +30,10 @@ export interface InvoiceData {
   gatewayPaymentId?: string | null;
   paidAt?: string | null;
   companyGst?: string | null;
+  totalProjectCost?: number | null;
+  paidToDate?: number | null;
+  remainingBalance?: number | null;
+  expectedCompletionDate?: string | null;
 }
 
 /**
@@ -58,6 +62,25 @@ export function generateInvoicePdfBuffer(data: InvoiceData): Buffer {
   const docTitle = hasCompanyGst
     ? `${COMPANY_LEGAL.companyName} — TAX INVOICE & RECEIPT`
     : `${COMPANY_LEGAL.companyName} — COMMERCIAL INVOICE / BILL OF SUPPLY`;
+
+  const hasBalanceSummary =
+    typeof data.totalProjectCost === "number" && data.totalProjectCost > 0;
+  const totalCostStr = hasBalanceSummary
+    ? `${currency} ${(data.totalProjectCost || 0).toLocaleString("en-IN")}`
+    : amountStr;
+  const paidToDateStr =
+    typeof data.paidToDate === "number"
+      ? `${currency} ${data.paidToDate.toLocaleString("en-IN")}`
+      : amountStr;
+  const remainingStr =
+    typeof data.remainingBalance === "number"
+      ? `${currency} ${Math.max(0, data.remainingBalance).toLocaleString("en-IN")}`
+      : `${currency} 0`;
+  const completionStr = data.expectedCompletionDate || "As per project schedule";
+  const paymentStatusText =
+    typeof data.remainingBalance === "number" && data.remainingBalance > 0
+      ? `PARTIAL / MILESTONE VERIFIED (BALANCE DUE: ${remainingStr})`
+      : "PAID IN FULL (SUCCESSFULLY VERIFIED)";
 
   // PDF Page Stream Content (Points: 595.28 x 841.89 = A4)
   const streamLines: string[] = [
@@ -104,8 +127,6 @@ export function generateInvoicePdfBuffer(data: InvoiceData): Buffer {
     `(${escapePdfText(COMPANY_LEGAL.companyName)}) Tj`,
     "0 -12 Td",
     `(${escapePdfText(hasCompanyGst ? `GSTIN: ${data.companyGst} | MSME: ${COMPANY_LEGAL.msmeUdyamNumber}` : `MSME Reg: ${COMPANY_LEGAL.msmeUdyamNumber}`)}) Tj`,
-    "0 -12 Td",
-    `(${escapePdfText("0258, Repura Hwy, Lalganj, Vaishali, Bihar - 844121")}) Tj`,
     "0 -12 Td",
     `(${escapePdfText(`Email: ${COMPANY_LEGAL.billingEmail} | ${COMPANY_LEGAL.phone}`)}) Tj`,
     "ET",
@@ -216,7 +237,42 @@ export function generateInvoicePdfBuffer(data: InvoiceData): Buffer {
     "/F2 10 Tf",
     "0.02 0.47 0.34 rg",
     "190 435 Td",
-    `(${escapePdfText("PAID IN FULL (SUCCESSFULLY VERIFIED)")}) Tj`,
+    `(${escapePdfText(paymentStatusText)}) Tj`,
+    "ET",
+
+    // Balance & Timeline Summary Box
+    "0.96 0.97 0.98 rg",
+    "40 215 515 75 re f",
+    "0.85 0.88 0.91 RG",
+    "40 215 515 75 re s",
+    "BT",
+    "/F2 9 Tf",
+    "0.15 0.2 0.25 rg",
+    "55 272 Td",
+    `(${escapePdfText("TOTAL PROJECT COST:")}) Tj`,
+    "/F1 9 Tf",
+    "180 272 Td",
+    `(${escapePdfText(totalCostStr)}) Tj`,
+    "/F2 9 Tf",
+    "310 272 Td",
+    `(${escapePdfText("PAID TO DATE:")}) Tj`,
+    "/F1 9 Tf",
+    "410 272 Td",
+    `(${escapePdfText(paidToDateStr)}) Tj`,
+    "/F2 9 Tf",
+    "55 250 Td",
+    `(${escapePdfText("REMAINING BALANCE:")}) Tj`,
+    "/F2 9.5 Tf",
+    "0.75 0.25 0.1 rg",
+    "180 250 Td",
+    `(${escapePdfText(remainingStr)}) Tj`,
+    "/F2 9 Tf",
+    "0.15 0.2 0.25 rg",
+    "55 228 Td",
+    `(${escapePdfText("EXPECTED COMPLETION:")}) Tj`,
+    "/F1 9 Tf",
+    "180 228 Td",
+    `(${escapePdfText(completionStr)}) Tj`,
     "ET",
 
     // Total Amount Box

@@ -1,3 +1,4 @@
+import { DEFAULT_GEMINI_MODEL } from "../../config/runtime";
 import { getSystemPromptForRole } from "./prompts";
 import { executeTool, getToolsForRole } from "./tools/registry";
 import {
@@ -72,7 +73,7 @@ export async function runCompanyAIWorker(
     process.env.GOOGLE_API_KEY;
 
   const modelName =
-    process.env.CHATBOT_MODEL || "gemini-1.5-flash";
+    process.env.CHATBOT_MODEL || process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
 
   // Try executing with Gemini Function Calling if API key exists
   if (apiKey) {

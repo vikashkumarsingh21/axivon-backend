@@ -411,7 +411,7 @@ export async function requestEmailChange(
   });
 
   // Construct verification link
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in").replace(/\/$/, "");
+  const appUrl = (process.env.FRONTEND_URL || process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in").replace(/\/$/, "");
   const verificationLink = `${appUrl}/verify-email-change?token=${rawToken}`;
 
   // Primary role for email personalization
@@ -440,8 +440,8 @@ export async function requestEmailChange(
         action: "EMAIL_CHANGE_VERIFICATION",
       },
     });
-  } catch (emailErr) {
-    console.error("[ProfileSettingsService] Failed to deliver email change verification:", emailErr);
+  } catch {
+    throw new ApiError(502, "The verification email was not accepted. Check the mail settings and retry.");
   }
 
   // Dispatch alert to CURRENT (old) address alerting them that an email change request was initiated
@@ -675,7 +675,7 @@ export async function verifyEmailChange(
   });
 
   // Post-transaction notifications
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in").replace(/\/$/, "");
+  const appUrl = (process.env.FRONTEND_URL || process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in").replace(/\/$/, "");
 
   // 1. Notify OLD email address about the change (Critical security notification)
   try {

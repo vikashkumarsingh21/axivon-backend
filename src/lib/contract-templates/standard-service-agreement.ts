@@ -15,6 +15,10 @@ export interface ContractMergeData {
   startDate?: string | null;
   dueDate?: string | null;
   paymentTerms?: string | null;
+  paymentRequestId?: string;
+  timeline?: string | null;
+  advanceAmount?: number | null;
+  milestones?: { title: string; targetDate?: string; amount?: number; percentage?: number }[];
   agencyName?: string;
   agencyAddress?: string;
   agencyEmail?: string;

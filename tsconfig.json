@@ -12,6 +12,7 @@
     "resolveJsonModule": true,
     "sourceMap": true,
     "declaration": false,
+    "types": ["@cloudflare/workers-types", "node"],
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"]

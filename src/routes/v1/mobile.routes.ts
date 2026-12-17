@@ -1,9 +1,11 @@
+import { CONTACT_CONFIG } from "../../config/contact";
 import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { db } from "../../lib/db";
 import { ApiError } from "../../lib/api-error";
 import { asyncHandler } from "../../middleware/error";
 import { requireAuth } from "../../middleware/auth";
+import { resolveVerifiedSession } from "../../lib/auth/session";
 
 export const mobileRouter = Router();
 
@@ -31,7 +33,7 @@ mobileRouter.get(
         playStoreUrl:
           process.env.PLAY_STORE_URL ||
           "https://play.google.com/store/apps/details?id=com.axivon.app",
-        supportEmail: "support@axivontech.in",
+        supportEmail: CONTACT_CONFIG.email,
         apiBaseUrl: process.env.API_BASE_URL || "https://api.axivontech.in/api/v1",
         environment: process.env.NODE_ENV || "production",
         features: {
@@ -205,7 +207,9 @@ const deviceTokenSchema = z.object({
   token: z.string().min(10, "Valid device push token is required"),
   platform: z.enum(["ANDROID", "IOS"]).default("ANDROID"),
   deviceName: z.string().optional(),
+  installationId: z.string().max(200).optional(),
   appVersion: z.string().optional(),
+  role: z.string().optional(),
 });
 
 mobileRouter.post(
@@ -286,6 +290,7 @@ const presignUploadSchema = z.object({
   fileName: z.string().min(1, "fileName is required"),
   contentType: z.string().min(1, "contentType is required"),
   folder: z.enum(["avatars", "chat", "slips", "documents", "general"]).default("general"),
+  fileSizeBytes: z.number().int().positive().max(15 * 1024 * 1024).optional(),
 });
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -317,8 +322,11 @@ mobileRouter.post(
       );
     }
 
-    // Sanitize file name extension
-    const cleanFileName = body.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+    // Sanitize file name extension and reject leading dots or long filenames
+    const cleanFileName = body.fileName
+      .replace(/[^a-zA-Z0-9._-]/g, "_")
+      .replace(/^\.+/, "_")
+      .slice(0, 120);
     const uniquePrefix = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
     const storageKey = `mobile/${body.folder}/${user.id}/${uniquePrefix}-${cleanFileName}`;
 
@@ -338,24 +346,73 @@ mobileRouter.post(
   })
 );
 
+const MAX_DIRECT_UPLOAD_BYTES = 15 * 1024 * 1024; // 15MB hard cap
+
 // Fallback direct upload endpoint for local development environment
 mobileRouter.put(
   "/uploads/direct",
   requireAuth,
   asyncHandler(async (req: Request, res: Response) => {
-    const key = (req.query.key as string) || `mobile/general/${Date.now()}.bin`;
-    const cleanKey = key.replace(/^\/+/, "");
+    const user = req.user!;
+    const rawContentType = String(req.headers["content-type"] || "")
+      .split(";")[0]
+      .toLowerCase()
+      .trim();
+
+    if (!ALLOWED_MIME_TYPES.has(rawContentType)) {
+      throw new ApiError(
+        400,
+        `File type '${rawContentType || "unknown"}' is not permitted. Only images, PDFs, and Office documents are allowed.`
+      );
+    }
+
+    const declaredLength = parseInt(String(req.headers["content-length"] || "0"), 10);
+    if (!Number.isNaN(declaredLength) && declaredLength > MAX_DIRECT_UPLOAD_BYTES) {
+      throw new ApiError(413, "File exceeds maximum allowed upload size of 15MB.");
+    }
+
+    const requestedKey = typeof req.query.key === "string" ? req.query.key.replace(/^\/+/, "").trim() : "";
+    const userScopePrefix = `mobile/`;
+    const isValidPresignedKey =
+      requestedKey.startsWith(userScopePrefix) &&
+      requestedKey.includes(`/${user.id}/`) &&
+      !requestedKey.includes("..") &&
+      !requestedKey.includes("\\");
+
+    const cleanKey = isValidPresignedKey
+      ? requestedKey
+      : `mobile/general/${user.id}/${Date.now()}-${Math.random().toString(36).substring(2, 8)}.bin`;
+
     const { uploadFile } = await import("../../lib/storage/object-storage");
 
     const chunks: Buffer[] = [];
-    req.on("data", (chunk) => chunks.push(chunk));
+    let totalBytes = 0;
+    let aborted = false;
+
+    req.on("data", (chunk: Buffer) => {
+      if (aborted) return;
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_DIRECT_UPLOAD_BYTES) {
+        aborted = true;
+        res.status(413).json({
+          success: false,
+          ok: false,
+          error: "File exceeds maximum allowed upload size of 15MB.",
+        });
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+
     req.on("end", async () => {
+      if (aborted) return;
       try {
         const buffer = Buffer.concat(chunks);
         const result = await uploadFile({
           key: cleanKey,
           buffer,
-          contentType: req.headers["content-type"] || "application/octet-stream",
+          contentType: rawContentType,
           isPublic: true,
         });
         res.status(200).json({ success: true, ok: true, data: result });
@@ -635,6 +692,147 @@ mobileRouter.get(
         lastTaskUpdateAt: latestTask?.updatedAt || null,
         serverTime: new Date().toISOString(),
       },
+    });
+  })
+);
+
+// ─── 9. PLAY INTEGRITY VERIFICATION & NONCE ────────────────────────────────
+const INTEGRITY_NONCE_TTL_MS = 5 * 60 * 1000;
+
+async function resolveIntegrityBindingKey(
+  req: Request,
+  explicitInstallationId?: string
+): Promise<string> {
+  const headerInstallId = req.headers["x-installation-id"];
+  const rawInstallId =
+    (typeof explicitInstallationId === "string" && explicitInstallationId.trim()) ||
+    (typeof headerInstallId === "string" && headerInstallId.trim()) ||
+    (typeof req.query.installationId === "string" && req.query.installationId.trim()) ||
+    "";
+
+  if (rawInstallId.length > 200) throw new ApiError(400, "Installation identifier is too long.");
+  let sessionKey = "";
+  if (req.user?.sessionId || req.user?.id) {
+    sessionKey = req.user.sessionId || req.user.id;
+  } else if (process.env.NODE_ENV === "test" && req.headers["x-user-id"]) {
+    sessionKey = String(req.headers["x-user-id"]);
+  } else {
+    const resolved = await resolveVerifiedSession(req).catch(() => null);
+    if (resolved) {
+      sessionKey = resolved.payload.sessionId || resolved.payload.userId;
+    }
+  }
+
+  if (rawInstallId && sessionKey) {
+    return `inst:${rawInstallId}|sess:${sessionKey}`;
+  }
+  if (rawInstallId) {
+    return `inst:${rawInstallId}`;
+  }
+  if (sessionKey) {
+    return `sess:${sessionKey}`;
+  }
+
+  throw new ApiError(
+    400,
+    "An installation ID (x-installation-id) or active session is required for integrity verification.",
+    undefined,
+    "INTEGRITY_BINDING_REQUIRED"
+  );
+}
+
+/**
+ * GET /api/v1/mobile/integrity/nonce
+ * Issues a high-entropy cryptographic nonce bound to the requesting install/session with a 5-minute expiry.
+ */
+mobileRouter.get(
+  "/integrity/nonce",
+  asyncHandler(async (req: Request, res: Response) => {
+    const { generateIntegrityNonce } = await import("../../lib/security/play-integrity");
+    const bindingKey = await resolveIntegrityBindingKey(req);
+    const nonce = generateIntegrityNonce();
+    res.setHeader("Cache-Control", "private, no-store");
+    const expiresAt = new Date(Date.now() + INTEGRITY_NONCE_TTL_MS);
+
+    await db.playIntegrityChallenge.create({
+      data: {
+        nonce,
+        bindingKey,
+        expiresAt,
+      },
+    });
+
+    res.status(200).json({
+      success: true,
+      ok: true,
+      data: {
+        nonce,
+        expiresAt: expiresAt.toISOString(),
+      },
+    });
+  })
+);
+
+/**
+ * POST /api/v1/mobile/integrity/verify
+ * Validates the hardware-backed attestation token and atomically consumes the bound nonce once.
+ */
+const verifyIntegritySchema = z.object({
+  integrityToken: z.string().min(20, "integrityToken is required"),
+  nonce: z.string().min(16, "nonce is required"),
+  installationId: z.string().max(200).optional(),
+});
+
+mobileRouter.post(
+  "/integrity/verify",
+  asyncHandler(async (req: Request, res: Response) => {
+    const parsed = verifyIntegritySchema.parse(req.body || {});
+    const bindingKey = await resolveIntegrityBindingKey(req, parsed.installationId);
+    const now = new Date();
+
+    const consumed = await db.playIntegrityChallenge.updateMany({
+      where: {
+        nonce: parsed.nonce,
+        bindingKey,
+        consumedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: { consumedAt: now },
+    });
+
+    if (consumed.count === 0) {
+      const existing = await db.playIntegrityChallenge.findUnique({
+        where: { nonce: parsed.nonce },
+      });
+      if (!existing) {
+        throw new ApiError(403, "Integrity challenge nonce is unknown.", undefined, "NONCE_UNKNOWN");
+      }
+      if (existing.bindingKey !== bindingKey) {
+        throw new ApiError(
+          403,
+          "Integrity challenge nonce does not match the requesting installation or session.",
+          undefined,
+          "NONCE_MISMATCH"
+        );
+      }
+      if (existing.consumedAt) {
+        throw new ApiError(
+          403,
+          "Integrity challenge nonce has already been consumed.",
+          undefined,
+          "NONCE_REUSED"
+        );
+      }
+      throw new ApiError(403, "Integrity challenge nonce has expired.", undefined, "NONCE_EXPIRED");
+    }
+
+    const { verifyPlayIntegrityToken } = await import("../../lib/security/play-integrity");
+    const result = await verifyPlayIntegrityToken(parsed.integrityToken, parsed.nonce);
+
+    res.status(result.isValid ? 200 : 403).json({
+      success: result.isValid,
+      ok: result.isValid,
+      data: result,
     });
   })
 );

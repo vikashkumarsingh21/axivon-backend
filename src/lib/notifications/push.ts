@@ -160,6 +160,28 @@ export async function sendPushNotification(
     return { sentCount: 0, failedCount: 0 };
   }
 
+  const hasFcmV1 = !!(
+    process.env.FIREBASE_SERVICE_ACCOUNT_JSON ||
+    (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_CLIENT_EMAIL)
+  );
+
+  if (hasFcmV1) {
+    const { sendFcmHttpV1 } = await import("./fcm-v1");
+    const result = await sendFcmHttpV1(tokens, {
+      title: payload.title,
+      body: payload.body,
+      target_role: (payload.data?.target_role as string) || (payload.category as string) || "ALL",
+      channel_type: (payload.data?.channel_type as string) || "ENTERPRISE_ALERTS",
+      deep_link: payload.link || "/app",
+      data: payload.data,
+    });
+    return {
+      sentCount: result.sentCount,
+      failedCount: result.failedCount,
+      errors: result.errors,
+    };
+  }
+
   const fcmServerKey =
     process.env.FCM_SERVER_KEY ||
     process.env.FIREBASE_SERVER_KEY ||
@@ -207,13 +229,16 @@ export async function sendPushNotification(
               click_action: "FLUTTER_NOTIFICATION_CLICK",
               link: payload.link || "/app",
               category: payload.category || "GENERAL",
+              target_role: payload.data?.target_role || "ALL",
+              channel_type: payload.data?.channel_type || "ENTERPRISE_ALERTS",
+              deep_link: payload.link || "/app",
               ...(payload.data || {}),
             },
             priority: payload.priority === "high" ? "high" : "normal",
           }),
         });
 
-        const resData = await response.json();
+        const resData = (await response.json()) as any;
         if (response.ok && resData.success >= 1) {
           sentCount++;
         } else {

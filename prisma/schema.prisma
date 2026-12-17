@@ -1,10 +1,12 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model Organization {
@@ -57,6 +59,7 @@ model DepartmentManager {
 
 
 model User {
+  internship InternEnrollment?
   createdCommissionRules CommissionRule[] @relation("CommissionRuleCreator")
   approvedCommissions    Commission[]     @relation("CommissionApprover")
   paidCommissions        Commission[]     @relation("CommissionPayer")
@@ -78,6 +81,7 @@ model User {
 
   mustChangePassword     Boolean          @default(false)
   activationToken        String?
+  lastLoginAt            DateTime?
 
   organizationId String?
   organization   Organization? @relation(fields: [organizationId], references: [id])
@@ -205,6 +209,12 @@ model User {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([department])
+  @@index([organizationId])
+  @@index([status, department])
+  @@index([createdAt])
 }
 
 model BrokerProfile {
@@ -223,15 +233,44 @@ model BrokerProfile {
   country     String?
   website     String?
 
+  // KYC & First-Time Account Setup Gate
+  aadhaarNumber       String?
+  aadhaarImageUrl     String?
+  aadhaarVaultKey     String?
+  aadhaarMimeType     String?
+  aadhaarFileSize     Int?
+  kycStatus           String    @default("PENDING") // PENDING, SUBMITTED, VERIFIED, REJECTED
+  kycRemarks          String?
+  kycVerifiedAt       DateTime?
+  onboardingCompleted Boolean   @default(false)
+
+  // Strict 3-Step Post-Registration Onboarding Gate
+  passwordChangedAt       DateTime?
+  kycSubmittedAt          DateTime?
+  agreementAcceptedAt     DateTime?
+  agreementVersion        String?
+  onboardingFeeAmount     Int       @default(499)
+  onboardingFeePaidAt     DateTime?
+  onboardingFeeOrderId    String?
+  onboardingFeePaymentId  String?
+  onboardingFeeSignature  String?
+  onboardingRefundId      String?
+  onboardingRefundStatus  String?
+  welcomePopupDismissedAt DateTime?
+
   // Relations
-  partnerDocuments PartnerDocument[]
-  partnerProjects  PartnerProject[]
-  directProjects   Project[]         @relation("BrokerDirectProjects")
+  partnerDocuments   PartnerDocument[]
+  partnerProjects    PartnerProject[]
+  directProjects     Project[]                   @relation("BrokerDirectProjects")
+  leads              Lead[]                      @relation("BrokerLeads")
+  payoutMethods      BrokerPayoutMethod[]
+  withdrawalRequests BrokerWithdrawalRequest[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([referralCode])
+  @@index([kycStatus])
 }
 
 // Confirmed Project Onboarding submitted by Broker client via /project/start/[referralCode]
@@ -611,6 +650,9 @@ model Session {
   token     String   @unique
   expiresAt DateTime
   createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model AuditLog {
@@ -623,6 +665,11 @@ model AuditLog {
   ipAddress String?
   userAgent String?
   createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([action])
+  @@index([userId, createdAt])
 }
 
 // -----------------------------------------------------------------------------
@@ -877,6 +924,7 @@ model Notification {
   @@index([userId])
   @@index([isRead])
   @@index([userId, isRead])
+  @@index([userId, readAt])
   @@index([userId, createdAt])
   @@index([dedupKey])
 }
@@ -982,8 +1030,11 @@ enum ServiceType {
 enum ContractStatus {
   DRAFT
   SENT
+  SENT_FOR_SIGNATURE
   VIEWED
   SIGNED
+  SIGNED_RECEIVED
+  ACTIVE
   DECLINED
   EXPIRED
 }
@@ -1084,6 +1135,9 @@ model Project {
   serviceType         ServiceType         @default(CUSTOM_SOFTWARE)
   status              ProjectStatus       @default(INQUIRY)
   quotedAmount        Float               @default(0)
+  paidAmount          Float               @default(0)
+  paymentStatus       String              @default("UNPAID") // UNPAID, PARTIALLY_PAID, PAID_IN_FULL
+  commissionPercent   Float?
   currency            String              @default("INR")
   startDate           DateTime?
   dueDate             DateTime?
@@ -1117,6 +1171,7 @@ model Project {
   @@index([referredByPartnerId])
   @@index([clientUserId])
   @@index([brokerProfileId])
+  @@index([brokerProfileId, status])
   @@index([status])
   @@index([serviceType])
   @@index([createdAt])
@@ -1147,15 +1202,23 @@ model ProjectMilestone {
 }
 
 model Contract {
-  id               String           @id @default(cuid())
-  projectId        String?
-  project          Project?         @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  partnerProjectId String?
-  partnerProject   PartnerProject?  @relation("PartnerProjectContracts", fields: [partnerProjectId], references: [id], onDelete: Cascade)
-  templateUsed     String           @default("STANDARD_SERVICE_AGREEMENT")
-  status           ContractStatus   @default(DRAFT)
-  pdfUrl           String
+  id                     String           @id @default(cuid())
+  projectId              String?
+  project                Project?         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  partnerProjectId       String?
+  partnerProject         PartnerProject?  @relation("PartnerProjectContracts", fields: [partnerProjectId], references: [id], onDelete: Cascade)
+  leadId                 String?
+  templateUsed           String           @default("STANDARD_SERVICE_AGREEMENT")
+  documentData           Json?
+  status                 ContractStatus   @default(DRAFT)
+  scopeSummary           String?
+  expectedCompletionDate DateTime?
+  totalCost              Float?
+  advanceAmount          Float?
+  pdfUrl                 String
+  pdfVaultKey            String?
   signedPdfUrl     String?
+  signedPdfVaultKey String?
   sentAt           DateTime?
   signedAt         DateTime?
   signerName       String?
@@ -1185,6 +1248,7 @@ model PaymentRequest {
   partnerMilestoneId String?
   partnerMilestone   PartnerProjectMilestone? @relation("PartnerMilestonePaymentRequests", fields: [partnerMilestoneId], references: [id], onDelete: SetNull)
   label              String                   // e.g. "Advance Payment", "Milestone 1", "Final Payment"
+  description        String?
   amount             Float
   currency           String                   @default("INR")
   status             PaymentRequestStatus     @default(PENDING)
@@ -1193,9 +1257,13 @@ model PaymentRequest {
   gatewayLinkId      String?
   gatewayLinkUrl     String?
   token              String                   @unique @default(cuid())
+  payerName          String?
+  payerEmail         String?
+  payerPhone         String?
   createdByUserId    String?
   createdByUser      User?                    @relation("PaymentRequestCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
   paidAt             DateTime?
+  razorpayOrderId    String?
   gatewayPaymentId   String?
   paymentMode        String                   @default("ONLINE")
   cashReceivedById   String?
@@ -1215,6 +1283,7 @@ model PaymentRequest {
   @@index([token])
   @@index([expiresAt])
   @@index([createdAt])
+  @@index([projectId, status])
   @@index([cashReceivedById])
   @@index([paymentMode])
 }
@@ -1225,6 +1294,10 @@ model Invoice {
   paymentRequest   PaymentRequest @relation(fields: [paymentRequestId], references: [id], onDelete: Cascade)
   invoiceNumber    String         @unique
   pdfUrl           String
+  pdfVaultKey      String?
+  totalCost        Float?
+  paidAmount       Float?
+  remainingAmount  Float?
   issuedAt         DateTime       @default(now())
 
   createdAt        DateTime       @default(now())
@@ -1377,6 +1450,19 @@ model SecurityEvent {
 
   @@index([eventType])
   @@index([createdAt])
+}
+
+model OfferLetterIssuance {
+  id             String    @id @default(cuid())
+  reference      String    @unique
+  fingerprint    String
+  recipientId    String?
+  createdAt      DateTime  @default(now())
+  generatedAt    DateTime?
+  storedAt       DateTime?
+  dispatchClaim  String?
+  dispatchedAt   DateTime?
+  failedAt       DateTime?
 }
 
 model OrganizationSetting {
@@ -1540,11 +1626,17 @@ model Lead {
   qualificationStatus String  @default("UNQUALIFIED") // QUALIFIED, UNQUALIFIED, IN_PROGRESS
 
   // Qualification Details
-  budget             Float?
-  timeline           String?
-  businessNeed       String?
-  decisionMakerKnown Boolean @default(false)
-  qualificationNotes String?
+  budget                 Float?
+  advanceAmount          Float?
+  timeline               String?
+  expectedCompletionDate DateTime?
+  businessNeed           String?
+  decisionMakerKnown     Boolean @default(false)
+  qualificationNotes     String?
+  convertedDirectProjectId String?
+
+  brokerProfileId String?
+  brokerProfile   BrokerProfile? @relation("BrokerLeads", fields: [brokerProfileId], references: [id], onDelete: SetNull)
 
   // Duplicate Tracking
   isDuplicate     Boolean @default(false)
@@ -1589,6 +1681,11 @@ model Lead {
   @@index([leadCode])
   @@index([qualifiedByUserId])
   @@index([convertedByUserId])
+  @@index([brokerProfileId])
+  @@index([brokerProfileId, status])
+  @@index([source])
+  @@index([source, status, createdAt])
+  @@index([createdAt])
 }
 
 model LeadActivity {
@@ -2058,6 +2155,8 @@ model Commission {
   commissionType   String          @default("PERCENTAGE")
   commissionRate   Float?
   commissionAmount Float           @default(0)
+  earnedAmount     Float           @default(0)
+  withdrawnAmount  Float           @default(0)
   currency         String          @default("INR")
 
   status           String          @default("PENDING")
@@ -2089,6 +2188,71 @@ model Commission {
   @@index([referralId])
   @@index([brokerProfileId])
   @@index([status])
+  @@index([brokerProfileId, status])
+  @@index([createdAt])
+}
+
+model BrokerPayoutMethod {
+  id              String        @id @default(cuid())
+  brokerProfileId String
+  brokerProfile   BrokerProfile @relation(fields: [brokerProfileId], references: [id], onDelete: Cascade)
+  type            String        // BANK | UPI
+  isActive        Boolean       @default(true)
+
+  // Bank Account fields
+  accountHolderName String?
+  bankName          String?
+  accountNumber     String?
+  ifscCode          String?
+  branch            String?
+  accountType       String? // SAVINGS | CURRENT
+
+  // UPI / QR fields
+  upiId      String?
+  upiName    String?
+  qrCodeUrl  String?
+  qrVaultKey String?
+  qrMimeType String?
+  qrFileSize Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Enforces single active BANK slot and single active UPI slot per broker
+  @@unique([brokerProfileId, type])
+  @@index([brokerProfileId])
+}
+
+model BrokerWithdrawalRequest {
+  id               String        @id @default(cuid())
+  referenceCode    String        @unique
+  brokerProfileId  String
+  brokerProfile    BrokerProfile @relation(fields: [brokerProfileId], references: [id], onDelete: Cascade)
+  amount           Float
+  currency         String        @default("INR")
+  payoutMethodType String        // BANK | UPI
+  payoutSnapshot   Json
+  status           String        @default("PENDING") // PENDING, APPROVED, COMPLETED, REJECTED
+  slaHours         Int           @default(48)
+  slaDueAt         DateTime
+  requestedAt      DateTime      @default(now())
+  processedAt      DateTime?
+  processedById    String?
+  transactionRef   String?
+  adminNotes       String?
+  rejectionReason  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([brokerProfileId])
+  @@index([status])
+  @@index([brokerProfileId, status])
+  @@index([brokerProfileId, status, requestedAt])
+  @@index([status, slaDueAt])
+  @@index([slaDueAt])
+  @@index([requestedAt])
+  @@index([createdAt])
 }
 
 // -----------------------------------------------------------------------------
@@ -2100,7 +2264,7 @@ model BusinessPartnerApplication {
   applicationId      String   @unique
   
   fullName           String
-  email              String   @unique
+  email              String
   phone              String
   country            String
   state              String?
@@ -2129,16 +2293,23 @@ model BusinessPartnerApplication {
   reviewedById       String?
   reviewedBy         User?    @relation("ApplicationReviewer", fields: [reviewedById], references: [id])
   
-  reviewedAt         DateTime?
+  reviewedAt                DateTime?
 
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  onboardingMethod          String?
+  loginCreatedAt            DateTime?
+  lastOnboardingEmailSentAt DateTime?
+  onboardingEmailCount      Int       @default(0)
+  provisionedUserId         String?
+
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
 
   meetings           ApplicationMeeting[]
   statusHistory      ApplicationStatusHistory[]
 
   @@index([status])
   @@index([email])
+  @@index([provisionedUserId])
 }
 
 model ApplicationMeeting {
@@ -2212,6 +2383,8 @@ model ClientReview {
   @@index([status])
   @@index([isFeatured])
   @@index([createdAt])
+  @@index([status, isFeatured, createdAt])
+  @@index([status, service, createdAt])
 }
 
 model LoginPagePoster {
@@ -2234,6 +2407,7 @@ model LoginPagePoster {
 
   @@index([status])
   @@index([displayOrder])
+  @@index([status, displayOrder])
 }
 
 // -----------------------------------------------------------------------------
@@ -2382,6 +2556,7 @@ model WebsiteFaq {
   @@index([page])
   @@index([status])
   @@index([displayOrder])
+  @@index([status, displayOrder])
 }
 
 model WebsiteService {
@@ -2409,6 +2584,7 @@ model WebsiteService {
   @@index([slug])
   @@index([status])
   @@index([displayOrder])
+  @@index([status, displayOrder])
 }
 
 model WebsiteIndustry {
@@ -2431,6 +2607,7 @@ model WebsiteIndustry {
   @@index([slug])
   @@index([status])
   @@index([displayOrder])
+  @@index([status, displayOrder])
 }
 
 model WebsiteArticle {
@@ -2922,6 +3099,10 @@ model BlogPost {
   tags                 String[]
   metaTitle            String?
   metaDescription      String?
+  structuredSections   Json?
+  faqs                 Json?
+  ctaLabel             String?
+  ctaHref              String?
   readingTimeMin       Int       @default(1)
   status               String    @default("DRAFT") // DRAFT | PUBLISHED
   publishedAt          DateTime?
@@ -2937,6 +3118,7 @@ model BlogPost {
   @@index([status])
   @@index([publishedAt])
   @@index([authorId])
+  @@index([status, publishedAt])
 }
 
 model AffiliateResource {
@@ -2998,3 +3180,129 @@ model RefreshToken {
 }
 
 
+
+model InternEnrollment {
+  userId String @id
+  user User @relation(fields: [userId], references: [id])
+  track String
+  startsAt DateTime @db.Date
+  endsAt DateTime @db.Date
+  headline String @default("")
+  bio String @default("")
+  tasks InternAssignment[]
+  portfolio InternPortfolio?
+  projects InternShowcase[]
+  referrals InternReferral[]
+}
+
+model InternAssignment {
+  id String @id @default(cuid())
+  userId String
+  enrollment InternEnrollment @relation(fields: [userId], references: [userId])
+  position Int
+  startedAt DateTime?
+  title String
+  brief String
+  dueDate DateTime? @db.Date
+  attempts InternAttempt[]
+  @@unique([userId, position])
+}
+
+model InternAttempt {
+  id String @id @default(cuid())
+  taskId String
+  task InternAssignment @relation(fields: [taskId], references: [id])
+  kind String
+  channel String?
+  liveUrl String?
+  documentUrl String?
+  url String?
+  notes String
+  status String @default("SUBMITTED")
+  submittedAt DateTime @default(now())
+  reviewerId String?
+  reviewedAt DateTime?
+  feedback String?
+  @@index([taskId, kind, submittedAt])
+}
+
+
+model InternPortfolio {
+  userId String @id
+  enrollment InternEnrollment @relation(fields: [userId], references: [userId])
+  slug String @unique @default(cuid())
+  published Boolean @default(false)
+  photo String?
+  additions Json @default("[]")
+  hidden String[] @default([])
+}
+
+model InternShowcase {
+  id String @id @default(cuid())
+  userId String
+  enrollment InternEnrollment @relation(fields: [userId], references: [userId])
+  assignmentId String @unique
+  title String
+  stack String
+  liveUrl String
+  createdAt DateTime @default(now())
+  reactions InternProjectReaction[]
+  @@index([userId])
+}
+
+model InternProjectReaction {
+  projectId String
+  project InternShowcase @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  viewerId String
+  viewed Boolean @default(false)
+  voted Boolean @default(false)
+  @@id([projectId,viewerId])
+}
+
+model InternReferral {
+  id String @id @default(cuid())
+  userId String
+  enrollment InternEnrollment @relation(fields: [userId], references: [userId])
+  business String
+  contact String
+  service String
+  status String @default("SUBMITTED")
+  paidRupees Int @default(0)
+  createdAt DateTime @default(now())
+  @@index([userId,createdAt])
+}
+
+model PlayIntegrityChallenge {
+  id         String    @id @default(cuid())
+  nonce      String    @unique
+  bindingKey String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([bindingKey])
+  @@index([expiresAt])
+}
+
+model BrokerDraft {
+  id              String   @id @default(cuid())
+  brokerProfileId String
+  draftType       String
+  title           String   @default("Untitled Draft")
+  data            Json
+  version         Int      @default(1)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([brokerProfileId, draftType])
+  @@index([brokerProfileId])
+}
+
+model RateLimitBucket {
+  key         String   @id
+  count       Int      @default(1)
+  windowStart DateTime @default(now())
+  expiresAt   DateTime
+
+  @@index([expiresAt])
+}

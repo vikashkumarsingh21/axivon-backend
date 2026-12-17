@@ -1,9 +1,17 @@
 import { Router, Request, Response } from "express";
-import { db } from "../../lib/db";
+import { z } from "zod";
+import { db, registerBackgroundTask } from "../../lib/db";
 import { ApiError } from "../../lib/api-error";
 import { asyncHandler } from "../../middleware/error";
 
 export const publicBlogRouter = Router();
+
+const blogListQuery = z.object({
+  category: z.string().trim().max(100).optional(),
+  search: z.string().trim().max(200).optional(),
+  page: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(10_000)).default(1),
+  limit: z.string().regex(/^\d+$/).transform((value) => Math.min(50, Math.max(1, Number(value)))).default(10),
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. PUBLIC BLOG ROUTES
@@ -43,10 +51,7 @@ publicBlogRouter.get(
 publicBlogRouter.get(
   "/blog",
   asyncHandler(async (req: Request, res: Response) => {
-    const category = req.query.category as string | undefined;
-    const search = req.query.search as string | undefined;
-    const page = Math.max(1, parseInt(String(req.query.page || "1"), 10));
-    const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || "10"), 10)));
+    const { category, search, page, limit } = blogListQuery.parse(req.query);
     const skip = (page - 1) * limit;
 
     const where: any = {
@@ -57,12 +62,11 @@ publicBlogRouter.get(
       where.category = { equals: category, mode: "insensitive" };
     }
 
-    if (search && search.trim()) {
-      const q = search.trim();
+    if (search) {
       where.OR = [
-        { title: { contains: q, mode: "insensitive" } },
-        { excerpt: { contains: q, mode: "insensitive" } },
-        { tags: { has: q } },
+        { title: { contains: search, mode: "insensitive" } },
+        { excerpt: { contains: search, mode: "insensitive" } },
+        { tags: { has: search } },
       ];
     }
 
@@ -162,8 +166,8 @@ publicBlogRouter.get(
       });
     }
 
-    // Asynchronously increment view count without blocking the response
-    setImmediate(() => {
+    // Track view count via Worker-safe background task without blocking the response
+    registerBackgroundTask(
       db.blogPost
         .update({
           where: { id: post.id },
@@ -171,8 +175,8 @@ publicBlogRouter.get(
         })
         .catch((err: any) => {
           console.warn("[BlogPost View Count Increment Warning]:", err?.message || err);
-        });
-    });
+        })
+    );
 
     res.status(200).json({
       success: true,
@@ -242,8 +246,8 @@ publicBlogRouter.get(
       throw new ApiError(404, "Affiliate resource not found or link is inactive.");
     }
 
-    // Asynchronously increment click count without delaying the redirect
-    setImmediate(() => {
+    // Track click count via Worker-safe background task without delaying the redirect
+    registerBackgroundTask(
       db.affiliateResource
         .update({
           where: { id: affiliate.id },
@@ -251,8 +255,8 @@ publicBlogRouter.get(
         })
         .catch((err: any) => {
           console.warn("[Affiliate Click Count Increment Warning]:", err?.message || err);
-        });
-    });
+        })
+    );
 
     // Perform HTTP 302 temporary redirect
     res.redirect(302, affiliate.affiliateUrl);

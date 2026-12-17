@@ -57,6 +57,87 @@ export function buildErrorPayload(options: CreateErrorResponseOptions): Standard
   };
 }
 
+export function redactSensitiveMessage(message: string): string {
+  return message.replace(/postgres(?:ql)?:\/\/[^\s"'`]+/gi, "postgresql://[REDACTED]");
+}
+
+const DB_CONNECTION_ERROR_CODES = new Set(["P1001", "P1002", "P1008", "P1017", "P2024"]);
+
+export function resolvePrismaErrorInfo(error: unknown): CreateErrorResponseOptions | null {
+  if (!error || typeof error !== "object") return null;
+
+  const errObj = error as { name?: string; code?: unknown; meta?: any };
+  const prismaCode = typeof errObj.code === "string" ? errObj.code : "";
+  const meta = errObj.meta;
+
+  if (
+    errObj.name === "PrismaClientInitializationError" ||
+    errObj.name === "PrismaClientRustPanicError" ||
+    DB_CONNECTION_ERROR_CODES.has(prismaCode)
+  ) {
+    console.error("[CRITICAL DB CONNECTION ERROR]", {
+      name: errObj.name || "PrismaError",
+      code: prismaCode || "DB_INIT_FAILED",
+    });
+    return {
+      status: 503,
+      code: "DATABASE_UNAVAILABLE",
+      message: "Database service is temporarily unavailable. Please try again shortly.",
+    };
+  }
+
+  switch (prismaCode) {
+    case "P2002": {
+      const target = meta?.target
+        ? Array.isArray(meta.target)
+          ? meta.target.join(", ")
+          : String(meta.target)
+        : "record";
+      const message = `A duplicate record already exists with the same ${target}.`;
+      return {
+        status: 409,
+        code: "DUPLICATE_RECORD",
+        message,
+        fields: meta?.target ? { [String(meta.target)]: [message] } : undefined,
+      };
+    }
+    case "P2025": {
+      return {
+        status: 404,
+        code: "NOT_FOUND",
+        message: "The requested resource was not found or access is denied.",
+      };
+    }
+    case "P2003": {
+      return {
+        status: 400,
+        code: "FOREIGN_KEY_CONSTRAINT",
+        message: "Operation failed due to a relational dependency constraint.",
+      };
+    }
+    case "P2021":
+    case "P2022": {
+      console.error("[CRITICAL DB SCHEMA ERROR]", {
+        code: prismaCode,
+        modelName: meta?.modelName,
+        table: meta?.table,
+        column: meta?.column,
+        target: meta?.target,
+      });
+      return {
+        status: 500,
+        code: "SCHEMA_ERROR",
+        message:
+          process.env.NODE_ENV === "production"
+            ? "Database service is temporarily unavailable."
+            : `Database schema error: table or column unavailable (${prismaCode}).`,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
 export function sendApiError(res: Response, error: unknown): Response {
   // 1. Zod Validation Errors
   if (error instanceof ZodError) {
@@ -109,61 +190,20 @@ export function sendApiError(res: Response, error: unknown): Response {
     );
   }
 
-  // 3. Prisma Known Request Errors
-  if (typeof error === "object" && error !== null && "code" in error) {
-    const prismaCode = (error as { code: string }).code;
-    const meta = (error as { meta?: any }).meta;
-
-    switch (prismaCode) {
-      case "P2002": {
-        const target = meta?.target ? (Array.isArray(meta.target) ? meta.target.join(", ") : String(meta.target)) : "record";
-        const message = `A duplicate record already exists with the same ${target}.`;
-        return res.status(409).json(
-          buildErrorPayload({
-            status: 409,
-            code: "DUPLICATE_RECORD",
-            message,
-            fields: meta?.target ? { [String(meta.target)]: [message] } : undefined,
-          })
-        );
-      }
-      case "P2025": {
-        return res.status(404).json(
-          buildErrorPayload({
-            status: 404,
-            code: "NOT_FOUND",
-            message: "The requested resource was not found or access is denied.",
-          })
-        );
-      }
-      case "P2003": {
-        return res.status(400).json(
-          buildErrorPayload({
-            status: 400,
-            code: "FOREIGN_KEY_CONSTRAINT",
-            message: "Operation failed due to a relational dependency constraint.",
-          })
-        );
-      }
-      case "P2021":
-      case "P2022": {
-        console.error("[CRITICAL DB SCHEMA ERROR]", error);
-        return res.status(500).json(
-          buildErrorPayload({
-            status: 500,
-            code: "SCHEMA_ERROR",
-            message: process.env.NODE_ENV === "production" ? "Database service is temporarily unavailable." : `Database schema error: table or column unavailable (${prismaCode}).`,
-          })
-        );
-      }
-    }
+  // 3. Prisma Known / Initialization Errors
+  const prismaErrorInfo = resolvePrismaErrorInfo(error);
+  if (prismaErrorInfo) {
+    return res.status(prismaErrorInfo.status).json(buildErrorPayload(prismaErrorInfo));
   }
 
   // 4. Generic Unknown Internal Error
-  console.error("[CRITICAL SERVER UNHANDLED ERROR]:", error);
+  const safeErrName = error instanceof Error ? error.name : "UnknownError";
+  const safeErrMessage = error instanceof Error ? redactSensitiveMessage(error.message) : String(error);
+  console.error("[CRITICAL SERVER UNHANDLED ERROR]:", { name: safeErrName, message: safeErrMessage });
+
   const fallbackMessage =
     process.env.NODE_ENV === "development" && error instanceof Error
-      ? error.message
+      ? safeErrMessage
       : "Internal Server Error";
 
   return res.status(500).json(

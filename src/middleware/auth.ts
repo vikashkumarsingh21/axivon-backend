@@ -1,7 +1,13 @@
 import { Request, Response, NextFunction } from "express";
+import { decodeJwt } from "jose";
 import { db } from "../lib/db";
-import { extractSessionToken, verifySession } from "../lib/auth/session";
+import {
+  extractAllSessionTokens,
+  extractSessionToken,
+  resolveVerifiedSession,
+} from "../lib/auth/session";
 import { normalizeRole, ROLE_HIERARCHY } from "../lib/auth/roles";
+import { handleApiError } from "../lib/api-error";
 
 export interface AuthUser {
   id: string;
@@ -33,10 +39,10 @@ declare global {
  */
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const token = extractSessionToken(req);
+    const tokens = extractAllSessionTokens(req);
 
     // Testing bypass fallback
-    if (!token && process.env.NODE_ENV === "test" && req.headers["x-user-id"]) {
+    if (tokens.length === 0 && process.env.NODE_ENV === "test" && req.headers["x-user-id"]) {
       const testUserId = String(req.headers["x-user-id"]);
       const isForgedTest = req.headers["x-forged-test"] === "true";
       if (!isForgedTest) {
@@ -53,7 +59,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       }
     }
 
-    if (!token) {
+    if (tokens.length === 0) {
       res.status(401).json({
         success: false,
         error: {
@@ -65,8 +71,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       return;
     }
 
-    const payload = await verifySession(token);
-    if (!payload || !payload.userId) {
+    const resolved = await resolveVerifiedSession(req);
+    if (!resolved) {
       res.status(401).json({
         success: false,
         error: {
@@ -77,6 +83,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       });
       return;
     }
+    const { token, payload } = resolved;
 
     const user = await db.user.findUnique({
       where: { id: payload.userId },
@@ -101,7 +108,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       return;
     }
 
-    if (user.status !== "ACTIVE") {
+    if (user.status !== "ACTIVE" && user.status !== "COMPLETED") {
       res.status(403).json({
         success: false,
         error: {
@@ -133,17 +140,20 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       organizationId: user.organizationId,
     };
 
-    next();
+    if (role === "INTERN" && !/^\/api\/v1\/(?:intern(?:\/|$)|auth\/)/.test(req.originalUrl.split("?")[0])) {
+      if (user.status === "COMPLETED" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+        return blockCompletedInternWrites(req, res, next);
+      }
+      res.status(403).json({ message: "This account has intern workspace access" });
+      return;
+    }
+    blockCompletedInternWrites(req, res, next);
   } catch (error) {
-    console.error("[requireAuth Error]:", error);
-    res.status(500).json({
-      success: false,
-      error: {
-        code: "INTERNAL_SERVER_ERROR",
-        message: "Authentication verification failed unexpectedly.",
-      },
-      message: "Authentication verification failed unexpectedly.",
+    console.error("[requireAuth Error]:", {
+      path: req.originalUrl,
+      name: error instanceof Error ? error.name : "UnknownError",
     });
+    handleApiError(res, error);
   }
 }
 
@@ -186,4 +196,52 @@ export function requireRole(...roles: string[]) {
       message: "Forbidden: You do not have permission to access this resource",
     });
   };
+}
+
+// Older business routers use several session helpers. An intern session must
+// pass the same workspace restriction before any of those routers run.
+export function guardInternWorkspace(req: Request, res: Response, next: NextFunction) {
+  if (/^\/(?:intern|auth|public)(?:\/|$)/i.test(req.path)) return next();
+  const token = extractSessionToken(req);
+  if (!token) return next();
+  try {
+    // This hint can only add a check. The selected route still performs its
+    // normal authentication; requireAuth verifies the signature and database session.
+    if (decodeJwt(token).role === "INTERN") return requireAuth(req, res, next);
+  } catch {
+    // The route's own authentication handles malformed credentials.
+  }
+  return next();
+}
+
+export function isInternshipCompleted(user?: Pick<AuthUser, "status"> | null): boolean {
+  return user?.status === "COMPLETED";
+}
+
+/**
+ * Enforces read-only access for interns whose internship is completed.
+ * Allows GET/HEAD/OPTIONS requests; blocks all write/mutation methods with HTTP 403.
+ */
+export function blockCompletedInternWrites(req: Request, res: Response, next: NextFunction): void {
+  const method = req.method.toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+    return next();
+  }
+
+  if (req.user && isInternshipCompleted(req.user)) {
+    const role = normalizeRole(req.user.role);
+    if (role !== "ADMIN" && role !== "FOUNDER" && role !== "CO_FOUNDER") {
+      res.status(403).json({
+        success: false,
+        error: {
+          code: "INTERNSHIP_COMPLETED",
+          message: "Your internship is completed",
+        },
+        message: "Your internship is completed",
+      });
+      return;
+    }
+  }
+
+  next();
 }

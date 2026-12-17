@@ -1,18 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { db } from "./lib/db";
 
-declare global {
-  // eslint-disable-next-line no-var
-  var prismaClient: PrismaClient | undefined;
-}
-
-export const prisma =
-  global.prismaClient ||
-  new PrismaClient({
-    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
-  });
-
-if (process.env.NODE_ENV !== "production") {
-  global.prismaClient = prisma;
-}
-
-export default prisma;
+export const prisma = db;
+export default db;

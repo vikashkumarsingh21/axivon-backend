@@ -61,7 +61,12 @@ aiRouter.post(
     const body = req.body || {};
     const rawMessage = typeof body.message === "string" ? body.message : "";
     const conversationHistory = Array.isArray(body.history) ? body.history : [];
-    const clientSessionId = typeof body.sessionId === "string" ? body.sessionId : undefined;
+    const clientSessionId =
+      typeof body.sessionId === "string"
+        ? body.sessionId
+        : typeof body.conversationId === "string"
+        ? body.conversationId
+        : undefined;
 
     const sanitized = sanitizeUserInput(rawMessage);
     if (!sanitized.safe || sanitized.sanitized.length < 2) {
@@ -85,21 +90,48 @@ aiRouter.post(
   })
 );
 
+// ─── 1b. PUBLIC AI FEEDBACK (POST /api/v1/ai/feedback) ───────────────────────
+aiRouter.post(
+  "/feedback",
+  asyncHandler(async (req: Request, res: Response) => {
+    const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0].trim() || req.ip || "127.0.0.1";
+    const rateCheck = isRateLimited(`ai_feedback:${ip}`, {
+      windowMs: 15 * 60 * 1000,
+      maxRequests: 30,
+    });
+    if (rateCheck.limited) {
+      throw new ApiError(429, "Too many feedback submissions. Please try again later.");
+    }
+
+    const body = req.body || {};
+    const conversationId = typeof body.conversationId === "string" ? body.conversationId.trim() : "";
+    const rating = body.rating === "HELPFUL" || body.rating === "NOT_HELPFUL" ? body.rating : "";
+    const messageContent = typeof body.messageContent === "string" ? body.messageContent.slice(0, 500) : null;
+    const comment = typeof body.comment === "string" ? body.comment.slice(0, 500) : null;
+
+    if (!conversationId || !rating) {
+      throw new ApiError(400, "conversationId and valid rating are required.");
+    }
+
+    await db.chatFeedback.create({
+      data: {
+        conversationId,
+        rating,
+        comment,
+        messageContent,
+      },
+    });
+
+    res.status(201).json({ success: true, message: "Thank you for your feedback." });
+  })
+);
+
 // ─── 2. PORTAL AI COPILOT CHAT (POST /api/v1/portal-ai/chat) ────────────────
 portalAiRouter.post(
   "/chat",
   asyncHandler(async (req: Request, res: Response) => {
-    let userId: string | null = null;
-    try {
-      const session = await getAuthenticatedSession(req);
-      userId = session.userId;
-    } catch {
-      userId = (req.headers["x-user-id"] as string) || null;
-    }
-
-    if (!userId) {
-      throw new ApiError(401, "Unauthorized: Active session required.");
-    }
+    const session = await getAuthenticatedSession(req);
+    const userId = session.userId;
 
     const rateCheck = isRateLimited(`portal_ai:${userId}`, {
       windowMs: 15 * 60 * 1000,
@@ -219,31 +251,13 @@ const ROLE_CONFIGS: Record<string, any> = {
 portalAiRouter.get(
   "/config",
   asyncHandler(async (req: Request, res: Response) => {
-    let userId: string | null = null;
-    try {
-      const session = await getAuthenticatedSession(req);
-      userId = session.userId;
-    } catch {
-      userId = (req.headers["x-user-id"] as string) || null;
+    const session = await getAuthenticatedSession(req);
+    const ctx = await resolvePortalContext(session.userId);
+    if (!ctx) {
+      throw new ApiError(403, "Forbidden: Account inactive.");
     }
-
-    const queryRole = req.query.role as string | null;
-    let role = "EMPLOYEE";
-    let userName = "Member";
-
-    if (userId) {
-      const ctx = await resolvePortalContext(userId);
-      if (!ctx) {
-        throw new ApiError(403, "Forbidden: Account inactive.");
-      }
-      role = ctx.role;
-      userName = ctx.name;
-    } else if (queryRole && ROLE_CONFIGS[queryRole]) {
-      role = queryRole;
-      userName = queryRole === "FOUNDER" ? "Founder" : queryRole === "ADMIN" ? "Administrator" : "Partner";
-    } else {
-      throw new ApiError(401, "Unauthorized: Session required.");
-    }
+    const role = ctx.role;
+    const userName = ctx.name;
 
     const roleConfig = ROLE_CONFIGS[role] || ROLE_CONFIGS.EMPLOYEE;
     const payload = {

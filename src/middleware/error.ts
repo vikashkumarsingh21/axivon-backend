@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from "express";
 import { ZodError } from "zod";
 import { ApiError } from "../lib/api-error";
+import { resolvePrismaErrorInfo, redactSensitiveMessage } from "../lib/errors/server";
+import { logStructured, queueErrorAlert } from "../lib/observability";
 
 export type AsyncRequestHandler = (
   req: Request,
@@ -28,6 +30,8 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ): void {
+  res.setHeader("Cache-Control", "private, no-store");
+
   // 1. Zod Validation Error
   if (err instanceof ZodError) {
     const fields: Record<string, string[]> = {};
@@ -98,75 +102,55 @@ export function errorHandler(
     return;
   }
 
-  // 3. Prisma Known Request Errors
-  if (err && typeof err === "object" && typeof err.code === "string") {
-    switch (err.code) {
-      case "P2002": {
-        const target = err.meta?.target
-          ? Array.isArray(err.meta.target)
-            ? err.meta.target.join(", ")
-            : String(err.meta.target)
-          : "record";
-        const message = `A duplicate record already exists with the same ${target}.`;
-        res.status(409).json({
-          ok: false,
-          success: false,
-          code: "DUPLICATE_RECORD",
-          message,
-          error: message,
-          errors: [{ field: target, message }],
-        });
-        return;
+  // 3. Prisma Known / Initialization Errors
+  const prismaInfo = resolvePrismaErrorInfo(err);
+  if (prismaInfo) {
+    const errors: Array<{ field?: string; message: string }> = [];
+    if (prismaInfo.fields) {
+      for (const [f, msgs] of Object.entries(prismaInfo.fields)) {
+        for (const m of msgs) {
+          errors.push({ field: f, message: m });
+        }
       }
-      case "P2025": {
-        const message = "Record not found.";
-        res.status(404).json({
-          ok: false,
-          success: false,
-          code: "NOT_FOUND",
-          message,
-          error: message,
-          errors: [{ message }],
-        });
-        return;
-      }
-      case "P2003": {
-        const message = "Operation failed due to a relational dependency constraint.";
-        res.status(400).json({
-          ok: false,
-          success: false,
-          code: "FOREIGN_KEY_CONSTRAINT",
-          message,
-          error: message,
-          errors: [{ message }],
-        });
-        return;
-      }
-      case "P2021":
-      case "P2022": {
-        console.error("[CRITICAL DB SCHEMA ERROR]:", err);
-        const message =
-          process.env.NODE_ENV === "production"
-            ? "Database service is temporarily unavailable."
-            : `Database schema error: table or column unavailable (${err.code}).`;
-        res.status(500).json({
-          ok: false,
-          success: false,
-          code: "SCHEMA_ERROR",
-          message,
-          error: message,
-          errors: [{ message }],
-        });
-        return;
-      }
+    } else {
+      errors.push({ message: prismaInfo.message });
     }
+    res.status(prismaInfo.status).json({
+      ok: false,
+      success: false,
+      code: prismaInfo.code,
+      message: prismaInfo.message,
+      error: prismaInfo.message,
+      errors,
+      ...(prismaInfo.fields ? { fields: prismaInfo.fields } : {}),
+    });
+    return;
   }
 
   // 4. Fallback unhandled error
-  console.error("[AxivonBackend Unhandled Error]:", err);
+  const requestId = (req as Request & { requestId?: string }).requestId;
+  const safeName = err instanceof Error ? err.name : "UnknownError";
+  const safeMessage = err instanceof Error ? redactSensitiveMessage(err.message) : String(err);
+  logStructured("error", "http.unhandled_error", {
+    requestId,
+    method: req.method,
+    path: req.originalUrl,
+    statusCode: 500,
+    errorName: safeName,
+    message: safeMessage,
+  });
+  queueErrorAlert({
+    title: "Unhandled 500 Error",
+    requestId,
+    method: req.method,
+    path: req.originalUrl,
+    statusCode: 500,
+    errorName: safeName,
+    message: safeMessage,
+  });
   const fallbackMessage =
     process.env.NODE_ENV === "development" && err instanceof Error
-      ? err.message
+      ? safeMessage
       : "Internal server error";
 
   res.status(500).json({
@@ -175,6 +159,7 @@ export function errorHandler(
     code: "INTERNAL_SERVER_ERROR",
     message: fallbackMessage,
     error: fallbackMessage,
+    ...(requestId ? { requestId } : {}),
     errors: [{ message: fallbackMessage }],
   });
 }

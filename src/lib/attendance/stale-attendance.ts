@@ -72,87 +72,110 @@ export async function closeStaleAttendance(
   }
 
   const updatedRecordIds: string[] = [];
+  const openBreakUpdates: Array<Promise<unknown>> = [];
+  const attendanceIdsToClose: string[] = [];
+  const dedupKeys: string[] = [];
 
   for (const session of staleSessions) {
-    // 1. Close any open breaks
+    attendanceIdsToClose.push(session.id);
+    dedupKeys.push(`missed_checkout_${session.id}`);
     for (const b of session.breaks) {
       if (!b.endTime) {
-        // Cap break duration at now or end of session date
         const bStart = new Date(b.startTime);
         const breakDuration = Math.max(0, Math.floor((now.getTime() - bStart.getTime()) / 60000));
-        
-        await db.attendanceBreak.update({
-          where: { id: b.id },
-          data: {
-            endTime: now,
-            durationMinutes: breakDuration,
-            isAutoClosed: true,
-            autoClosedAt: now,
-            notes: b.notes
-              ? `${b.notes} | [Auto-closed due to missed check-out]`
-              : "[Auto-closed due to missed check-out]",
-          },
-        });
+        openBreakUpdates.push(
+          db.attendanceBreak.update({
+            where: { id: b.id },
+            data: {
+              endTime: now,
+              durationMinutes: breakDuration,
+              isAutoClosed: true,
+              autoClosedAt: now,
+              notes: b.notes
+                ? `${b.notes} | [Auto-closed due to missed check-out]`
+                : "[Auto-closed due to missed check-out]",
+            },
+          })
+        );
       }
     }
+  }
 
-    // 2. Mark Attendance as MISSED_CHECKOUT with null worked minutes
-    await db.attendance.update({
-      where: { id: session.id },
+  // Batch close open breaks, mark stale attendances, and check existing notifications in parallel
+  const [, , existingNotifications] = await Promise.all([
+    openBreakUpdates.length > 0 ? Promise.all(openBreakUpdates) : Promise.resolve([]),
+    db.attendance.updateMany({
+      where: { id: { in: attendanceIdsToClose } },
       data: {
         status: "MISSED_CHECKOUT",
         completionStatus: "MISSED_CHECKOUT",
         autoClosedAt: now,
-        checkOutAt: null, // Strictly null, never invent a checkout time
+        checkOutAt: null,
         grossMinutes: null,
         netMinutes: null,
         totalMinutes: null,
         remainingMinutes: null,
         emailAlertSent: true,
       },
-    });
+    }),
+    db.notification?.findMany
+      ? db.notification.findMany({
+          where: { dedupKey: { in: dedupKeys } },
+          select: { dedupKey: true },
+        })
+      : Promise.resolve([]),
+  ]);
 
-    // 3. Format session date for notifications (en-IN format: e.g., 26 Oct 2026)
-    const sessionDateStr = getCompanyDateString(session.date, timezone);
-    const dateParts = sessionDateStr.split("-");
-    let formattedDate = sessionDateStr;
-    if (dateParts.length === 3) {
-      const d = new Date(Number(dateParts[0]), Number(dateParts[1]) - 1, Number(dateParts[2]));
-      formattedDate = d.toLocaleDateString("en-IN", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      });
-    }
+  const existingDedupSet = new Set(
+    (existingNotifications as Array<{ dedupKey: string | null }>)
+      .map((n) => n.dedupKey)
+      .filter(Boolean)
+  );
 
-    // 4. Create in-app notification with dedupKey to ensure idempotency
+  const notificationsToCreate: Array<{
+    userId: string;
+    type: string;
+    title: string;
+    message: string;
+    link: string;
+    entityType: string;
+    entityId: string;
+    priority: string;
+    dedupKey: string;
+  }> = [];
+
+  for (const session of staleSessions) {
     const dedupKey = `missed_checkout_${session.id}`;
-    const existingNotification = db.notification?.findFirst ? await db.notification.findFirst({
-      where: { dedupKey },
-    }) : null;
+    if (!existingDedupSet.has(dedupKey)) {
+      const sessionDateStr = getCompanyDateString(session.date, timezone);
+      const dateParts = sessionDateStr.split("-");
+      let formattedDate = sessionDateStr;
+      if (dateParts.length === 3) {
+        const d = new Date(Number(dateParts[0]), Number(dateParts[1]) - 1, Number(dateParts[2]));
+        formattedDate = d.toLocaleDateString("en-IN", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        });
+      }
 
-    if (!existingNotification && db.notification?.create) {
-      await db.notification.create({
-        data: {
-          userId: session.userId,
-          type: "SYSTEM_EVENT",
-          title: "Missed Check-Out",
-          message: `You did not check out on ${formattedDate}. Request a correction so your hours are counted.`,
-          link: "/employee/attendance",
-          entityType: "Attendance",
-          entityId: session.id,
-          priority: "HIGH",
-          dedupKey,
-        },
+      notificationsToCreate.push({
+        userId: session.userId,
+        type: "SYSTEM_EVENT",
+        title: "Missed Check-Out",
+        message: `You did not check out on ${formattedDate}. Request a correction so your hours are counted.`,
+        link: "/employee/attendance",
+        entityType: "Attendance",
+        entityId: session.id,
+        priority: "HIGH",
+        dedupKey,
       });
-
-      // Console notification logging (with email fallback)
-      console.log(
-        `[Attendance] In-app notification sent to ${session.user?.email || session.userId} for missed check-out on ${formattedDate}`
-      );
     }
-
     updatedRecordIds.push(session.id);
+  }
+
+  if (notificationsToCreate.length > 0 && db.notification?.createMany) {
+    await db.notification.createMany({ data: notificationsToCreate });
   }
 
   return {

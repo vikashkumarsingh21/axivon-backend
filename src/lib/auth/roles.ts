@@ -13,6 +13,7 @@ export const ROLES = {
   HR: "HR",
   FINANCE: "FINANCE",
   LEAD_DEVELOPER: "LEAD_DEVELOPER",
+  INTERN: "INTERN",
   EMPLOYEE: "EMPLOYEE",
   CLIENT: "CLIENT",
   BUSINESS_PARTNER: "BUSINESS_PARTNER",
@@ -90,6 +91,7 @@ export function canAccessPartnerPortal(role: string | null | undefined): boolean
 }
 
 export function resolveRoleDashboardUrl(userRole: string | null | undefined): string {
+  if (normalizeRole(userRole) === "INTERN") return "/intern/dashboard";
   const normalized = normalizeRole(userRole);
   if (normalized === "FOUNDER" || normalized === "CO_FOUNDER" || normalized === "ADMIN") {
     return "/admin/dashboard";

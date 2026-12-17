@@ -531,19 +531,27 @@ export async function createDepartmentManagerAccount(
     } catch (e) {}
   }
 
-  // 8. Dispatch Manager Onboarding Notification via Centralized Email Service
+  // 8. Dispatch Manager Onboarding Notification via Centralized Email Dispatcher
   let invitationSent = false;
+  let invitationError: string | null = null;
   try {
-    const { sendTransactionalEmail } = await import("@/lib/email/service");
-    // 8a. Manager Welcome Email
-    await sendTransactionalEmail({
+    const { dispatchEmailAfterResponse, dispatchEmailWithStatus, getEmailConfig } = await import("@/lib/email/dispatch");
+    const { getAppUrl } = await import("@/config/website-url");
+    const appUrl = getAppUrl();
+    const loginUrl = `${appUrl}/login`;
+
+    // 8a. Manager Welcome & Leadership Credentials Email
+    const invitation = await dispatchEmailWithStatus({
       to: newManager.email,
-      templateKey: "GENERIC_NOTIFICATION",
+      templateKey: "DEPARTMENT_MANAGER_INVITATION",
       eventKey: `dept_manager_created:${newManager.id}`,
       variables: {
-        title: `Welcome to Axivon Technologies — ${department.name} Department Leadership`,
-        message: `Your department manager account has been provisioned for the ${department.name} department. Please log in to your Manager Portal at ${process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in"}/login to begin overseeing department operations.`,
-        link: `${process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in"}/login`,
+        name: newManager.name,
+        email: newManager.email,
+        departmentName: department.name,
+        designation: newManager.designation || `${department.name} Manager`,
+        temporaryPassword: rawPassword,
+        loginUrl,
       },
       metadata: {
         managerId: newManager.id,
@@ -551,19 +559,19 @@ export async function createDepartmentManagerAccount(
         type: "DEPARTMENT_MANAGER_PROVISIONED",
       },
     });
-    invitationSent = true;
+    invitationSent = invitation.emailSent;
+    invitationError = invitation.emailError;
 
     // 8b. Internal Alert to Company
-    const { getEmailConfig } = await import("@/lib/email/config");
     const emailConfig = getEmailConfig();
-    await sendTransactionalEmail({
+    dispatchEmailAfterResponse({
       to: emailConfig.internalNotificationEmail,
       templateKey: "GENERIC_NOTIFICATION",
       eventKey: `dept_manager_created_internal:${newManager.id}`,
       variables: {
         title: "New Department Manager Account Provisioned",
         message: `Department Manager account for ${newManager.name} (${newManager.email}) was provisioned for the ${department.name} department.`,
-        link: `${process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in"}/admin/departments`,
+        link: `${appUrl}/admin/departments`,
       },
       metadata: {
         managerId: newManager.id,
@@ -571,7 +579,8 @@ export async function createDepartmentManagerAccount(
         type: "INTERNAL_DEPARTMENT_MANAGER_PROVISIONED",
       },
     });
-  } catch (emailErr) {
+  } catch (emailErr: any) {
+    invitationError = emailErr?.message || "Manager invitation email failed.";
     console.warn("[DepartmentService] Manager invitation email failed:", emailErr);
   }
 
@@ -583,11 +592,14 @@ export async function createDepartmentManagerAccount(
       name: department.name,
       code: department.code,
     },
+    emailSent: invitationSent,
+    emailError: invitationError,
     invitation: {
       sent: invitationSent,
+      error: invitationError,
       deliveryNote: invitationSent
-        ? "Account invitation delivered to registered work email."
-        : "Account provisioned. Temporary password requires first-login change.",
+        ? "Account invitation and temporary credentials delivered to manager email."
+        : invitationError || "Account provisioned. Share the temporary password manually and retry email if needed.",
     },
   };
 }
@@ -688,9 +700,10 @@ export function invalidateDepartmentDashboardCache(managerId?: string) {
 /**
  * Gathers complete real-time dashboard data for an authorized manager's department.
  */
-export async function getDepartmentDashboardMetrics(managerUserId: string) {
+export async function getDepartmentDashboardMetrics(managerUserId: string, organizationId: string | null) {
   const nowMs = Date.now();
-  const cached = deptDashboardCache.get(managerUserId);
+  const cacheKey = JSON.stringify([managerUserId, organizationId]);
+  const cached = deptDashboardCache.get(cacheKey);
   if (cached && cached.expiresAt > nowMs) {
     return cached.data;
   }
@@ -704,7 +717,7 @@ export async function getDepartmentDashboardMetrics(managerUserId: string) {
   // 1. Department Employees
   const employees = await db.user.findMany({
     where: {
-      department: { equals: deptName, mode: "insensitive" },
+      organizationId, department: { equals: deptName, mode: "insensitive" },
       status: { not: "DELETED" },
     },
     select: {
@@ -823,7 +836,7 @@ export async function getDepartmentDashboardMetrics(managerUserId: string) {
     announcements,
   };
 
-  deptDashboardCache.set(managerUserId, { data: result, expiresAt: Date.now() + 30_000 });
+  deptDashboardCache.set(cacheKey, { data: result, expiresAt: Date.now() + 30_000 });
 
   return result;
 }

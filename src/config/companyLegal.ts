@@ -1,3 +1,4 @@
+import { CONTACT_CONFIG } from "./contact";
 /**
  * AXIVON TECHNOLOGIES — Centralized Legal & Regulatory Metadata
  * Single Source of Truth for Service Agreements, Invoices, Contracts, and Compliance.
@@ -51,8 +52,8 @@ export const COMPANY_LEGAL: CompanyLegalConfig = {
     fullFormatted: "0258, Repura Main Highway, Repura, Lalganj, District Vaishali, Bihar – 844121, India",
   },
   website: "https://axivontech.in",
-  email: "info@axivontech.in",
-  billingEmail: "billing@axivontech.in",
+  email: CONTACT_CONFIG.email,
+  billingEmail: CONTACT_CONFIG.email,
   phone: "+91 9473263768",
   authorizedSignatory: {
     name: "Vikas Kumar",

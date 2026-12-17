@@ -32769,13 +32769,34 @@
                       "example": true
                     },
                     "data": {
-                      "type": "object"
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "platform",
+                        "isActive"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "platform": {
+                          "type": "string"
+                        },
+                        "isActive": {
+                          "type": "boolean"
+                        }
+                      }
                     },
                     "message": {
                       "type": "string",
                       "example": "Request completed successfully."
                     }
-                  }
+                  },
+                  "required": [
+                    "success",
+                    "ok",
+                    "data"
+                  ]
                 }
               }
             }
@@ -32851,11 +32872,28 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "example": {
-                  "token": "fcm_device_sample_registration_token_12345",
-                  "platform": "ANDROID",
-                  "deviceName": "Google Pixel 8",
-                  "appVersion": "1.0.4"
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 10
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "ANDROID",
+                      "IOS"
+                    ],
+                    "default": "ANDROID"
+                  },
+                  "deviceName": {
+                    "type": "string"
+                  },
+                  "appVersion": {
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -32877,7 +32915,17 @@
         "summary": "DELETE /api/v1/mobile/device-token",
         "description": "Endpoint mounted from `mobile.routes.ts`.\n\n**Authorized Roles:** `AUTHENTICATED`",
         "operationId": "delete__api_v1_mobile_device_token",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "This device token. Omitting it deactivates every device of the authenticated user."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Operation executed successfully",
@@ -33007,13 +33055,39 @@
                       "example": true
                     },
                     "data": {
-                      "type": "object"
+                      "type": "object",
+                      "required": [
+                        "uploadUrl",
+                        "publicUrl",
+                        "key",
+                        "expiresIn"
+                      ],
+                      "properties": {
+                        "uploadUrl": {
+                          "type": "string",
+                          "description": "Absolute signed HTTPS URL or authenticated same-origin direct-upload path."
+                        },
+                        "publicUrl": {
+                          "type": "string"
+                        },
+                        "key": {
+                          "type": "string"
+                        },
+                        "expiresIn": {
+                          "type": "integer"
+                        }
+                      }
                     },
                     "message": {
                       "type": "string",
                       "example": "Request completed successfully."
                     }
-                  }
+                  },
+                  "required": [
+                    "success",
+                    "ok",
+                    "data"
+                  ]
                 }
               }
             }
@@ -33089,10 +33163,28 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "example": {
-                  "fileName": "avatar.jpg",
-                  "contentType": "image/jpeg",
-                  "folder": "avatars"
+                "required": [
+                  "fileName",
+                  "contentType"
+                ],
+                "properties": {
+                  "fileName": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "folder": {
+                    "type": "string",
+                    "enum": [
+                      "avatars",
+                      "chat",
+                      "slips",
+                      "documents",
+                      "general"
+                    ],
+                    "default": "general"
+                  }
                 }
               }
             }

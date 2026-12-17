@@ -1,7 +1,10 @@
 import { db } from "@/lib/db";
-import { dispatchEmailAfterResponse, getEmailConfig } from "@/lib/email/dispatch";
+import { dispatchEmail, dispatchEmailAfterResponse, getEmailConfig } from "@/lib/email/dispatch";
+import { sendTransactionalEmail } from "@/lib/email/service";
 import { provisionClientPortalAccount } from "@/lib/clients/provisioning";
+import { CONTACT_CONFIG, getWhatsAppUrl } from "@/config/contact";
 import { PaymentRequestStatus, ProjectStatus } from "@prisma/client";
+import { createInAppNotification, notifyAdminsInApp, recordEntityActivity } from "@/lib/activity/audit";
 
 export interface MarkPaymentPaidParams {
   paymentRequestId: string;
@@ -79,11 +82,32 @@ export async function markPaymentRequestPaid(params: MarkPaymentPaidParams) {
     });
 
     if (!invoice) {
+      let invTotalCost: number | null = null;
+      let invPaidAmount: number | null = null;
+      let invRemainingAmount: number | null = null;
+
+      if (paymentRequest.projectId && paymentRequest.project) {
+        const prevPaid = await tx.paymentRequest.aggregate({
+          where: { projectId: paymentRequest.projectId, status: PaymentRequestStatus.PAID },
+          _sum: { amount: true },
+        });
+        invPaidAmount = prevPaid._sum.amount || updatedPayment.amount;
+        invTotalCost = Math.max(paymentRequest.project.quotedAmount || 0, invPaidAmount);
+        invRemainingAmount = Math.max(0, invTotalCost - invPaidAmount);
+      } else {
+        invPaidAmount = updatedPayment.amount;
+        invTotalCost = updatedPayment.amount;
+        invRemainingAmount = 0;
+      }
+
       invoice = await tx.invoice.create({
         data: {
           paymentRequestId,
           invoiceNumber,
           pdfUrl: `/api/invoices/temp/pdf`, // updated with real id below
+          totalCost: invTotalCost,
+          paidAmount: invPaidAmount,
+          remainingAmount: invRemainingAmount,
           issuedAt: paidAt,
         },
       });
@@ -91,7 +115,7 @@ export async function markPaymentRequestPaid(params: MarkPaymentPaidParams) {
       invoice = await tx.invoice.update({
         where: { id: invoice.id },
         data: {
-          pdfUrl: `/api/invoices/${invoice.id}/pdf`,
+          pdfUrl: `/api/v1/vault/invoices/${invoice.id}/pdf`,
         },
       });
     }
@@ -166,8 +190,64 @@ export async function markPaymentRequestPaid(params: MarkPaymentPaidParams) {
     return { updatedPayment, invoice };
   });
 
-  // Post-Payment Auto-Kickoff: Transition project to IN_PROGRESS
+  if (paymentRequest.projectId) {
+    void recordEntityActivity({
+      action: "PAYMENT_VERIFIED",
+      entityType: "PROJECT",
+      entityId: paymentRequest.projectId,
+      summary: `Payment ${result.invoice.invoiceNumber} (${paymentRequest.currency} ${paymentRequest.amount.toLocaleString("en-IN")}) verified`,
+      metadata: {
+        invoiceId: result.invoice.id,
+        paymentRequestId: paymentRequest.id,
+        gatewayPaymentId,
+      },
+    });
+  }
+  void notifyAdminsInApp({
+    type: "PAYMENT_RECEIVED",
+    title: `Payment Received: ${paymentRequest.currency} ${paymentRequest.amount.toLocaleString("en-IN")}`,
+    message: `Invoice ${result.invoice.invoiceNumber} settled for ${paymentRequest.project?.title || paymentRequest.label}.`,
+    link: paymentRequest.projectId ? `/admin/projects/${paymentRequest.projectId}` : "/admin/dashboard",
+    entityType: "PROJECT",
+    entityId: paymentRequest.projectId || result.invoice.id,
+    priority: "HIGH",
+    dedupKey: `payment_paid_${paymentRequest.id}`,
+  });
+  const clientUserId = paymentRequest.project?.clientUserId || paymentRequest.project?.client?.userId;
+  if (clientUserId) {
+    void createInAppNotification({
+      userId: clientUserId,
+      type: "PAYMENT_RECEIVED",
+      title: `Payment Confirmed: ${result.invoice.invoiceNumber}`,
+      message: `Thank you! Your payment of ${paymentRequest.currency} ${paymentRequest.amount.toLocaleString("en-IN")} is confirmed.`,
+      link: "/client/dashboard",
+      entityType: "PROJECT",
+      entityId: paymentRequest.projectId || result.invoice.id,
+      dedupKey: `client_payment_paid_${paymentRequest.id}`,
+    });
+  }
+
+  // Compute cumulative paid amount & remaining balance
+  let totalProjectCost = paymentRequest.amount;
+  let paidToDate = paymentRequest.amount;
+  let expectedCompletionDate: string | null = null;
+
   if (paymentRequest.projectId && paymentRequest.project) {
+    const paidAgg = await db.paymentRequest.aggregate({
+      where: {
+        projectId: paymentRequest.projectId,
+        status: PaymentRequestStatus.PAID,
+      },
+      _sum: { amount: true },
+    });
+    paidToDate = paidAgg._sum.amount || paymentRequest.amount;
+    totalProjectCost = Math.max(paymentRequest.project.quotedAmount || 0, paidToDate);
+    if (paymentRequest.project.dueDate) {
+      expectedCompletionDate = paymentRequest.project.dueDate.toISOString().split("T")[0];
+    }
+    const nextPaymentStatus =
+      totalProjectCost - paidToDate <= 0 ? "PAID_IN_FULL" : "PARTIALLY_PAID";
+
     const directProj = paymentRequest.project;
     const eligibleStatuses: string[] = [
       ProjectStatus.CONTRACT_SIGNED,
@@ -175,16 +255,23 @@ export async function markPaymentRequestPaid(params: MarkPaymentPaidParams) {
       ProjectStatus.PROPOSAL_SENT,
       ProjectStatus.INQUIRY,
     ];
-    if (eligibleStatuses.includes(directProj.status) && db.project?.update) {
+    const shouldKickoff = eligibleStatuses.includes(directProj.status);
+    if (db.project?.update) {
       await db.project.update({
         where: { id: directProj.id },
         data: {
-          status: ProjectStatus.IN_PROGRESS,
-          startDate: directProj.startDate || new Date(),
+          paidAmount: paidToDate,
+          paymentStatus: nextPaymentStatus,
+          ...(shouldKickoff
+            ? {
+                status: ProjectStatus.IN_PROGRESS,
+                startDate: directProj.startDate || new Date(),
+              }
+            : {}),
         },
       });
 
-      if (directProj.clientId && db.clientActivityLog?.create) {
+      if (shouldKickoff && directProj.clientId && db.clientActivityLog?.create) {
         await db.clientActivityLog.create({
           data: {
             clientId: directProj.clientId,
@@ -199,8 +286,31 @@ export async function markPaymentRequestPaid(params: MarkPaymentPaidParams) {
           },
         }).catch(() => {});
       }
+
+      // Transition linked qualified Lead -> CONVERTED on verified payment
+      if (db.lead?.updateMany) {
+        await db.lead.updateMany({
+          where: { convertedDirectProjectId: directProj.id, status: { not: "CONVERTED" } },
+          data: { status: "CONVERTED", convertedAt: paidAt },
+        }).catch(() => {});
+      }
     }
   } else if (paymentRequest.partnerProjectId && paymentRequest.partnerProject) {
+    const paidAgg = await db.paymentRequest.aggregate({
+      where: {
+        partnerProjectId: paymentRequest.partnerProjectId,
+        status: PaymentRequestStatus.PAID,
+      },
+      _sum: { amount: true },
+    });
+    paidToDate = paidAgg._sum.amount || paymentRequest.amount;
+    totalProjectCost = Math.max(
+      (paymentRequest.partnerProject as any).finalPrice ||
+        (paymentRequest.partnerProject as any).quotedAmount ||
+        (paymentRequest.partnerProject as any).estimatedBudget ||
+        0,
+      paidToDate
+    );
     const partnerProj = paymentRequest.partnerProject;
     const eligibleStatuses = [
       "CONTRACT_SIGNED",
@@ -234,30 +344,38 @@ export async function markPaymentRequestPaid(params: MarkPaymentPaidParams) {
     }
   }
 
-  // Resolve Client Contact Info
+  const remainingBalance = Math.max(0, totalProjectCost - paidToDate);
+
+  // Resolve Client / Payer Contact Info (supports project, partner project, and direct payment links)
   const clientEmail =
     paymentRequest.project?.client?.email ||
-    paymentRequest.partnerProject?.clientEmail;
+    paymentRequest.partnerProject?.clientEmail ||
+    paymentRequest.payerEmail ||
+    undefined;
   const clientFullName =
     paymentRequest.project?.client?.fullName ||
     paymentRequest.partnerProject?.clientName ||
+    paymentRequest.payerName ||
     "Client";
   const clientPhone =
     paymentRequest.project?.client?.phone ||
-    paymentRequest.partnerProject?.clientPhone;
+    paymentRequest.partnerProject?.clientPhone ||
+    paymentRequest.payerPhone ||
+    undefined;
   const companyName =
     paymentRequest.project?.client?.companyName ||
     paymentRequest.partnerProject?.companyName;
   const projectName =
     paymentRequest.project?.title ||
     paymentRequest.partnerProject?.projectName ||
-    "Project Deliverables";
+    paymentRequest.label ||
+    "Direct Payment";
   const projectCode =
     paymentRequest.partnerProject?.projectCode ||
-    (paymentRequest.project ? `AXV-${paymentRequest.project.id.slice(-6).toUpperCase()}` : "AXV-PRJ");
+    (paymentRequest.project ? `AXV-${paymentRequest.project.id.slice(-6).toUpperCase()}` : "AXV-PAY");
 
-  // Automated Client Portal Account Provisioning
-  if (clientEmail) {
+  // Automated Client Portal Account Provisioning (only for project/partner-linked payments)
+  if (clientEmail && (paymentRequest.projectId || paymentRequest.partnerProjectId)) {
     try {
       await provisionClientPortalAccount({
         email: clientEmail,
@@ -275,30 +393,55 @@ export async function markPaymentRequestPaid(params: MarkPaymentPaidParams) {
     }
   }
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in";
+  const appUrl = (process.env.FRONTEND_URL || process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in").replace(/\/+$/, "");
   const formattedAmount = `${paymentRequest.currency} ${paymentRequest.amount.toLocaleString("en-IN")}`;
+  const formattedTotalCost = `${paymentRequest.currency} ${totalProjectCost.toLocaleString("en-IN")}`;
+  const formattedPaidToDate = `${paymentRequest.currency} ${paidToDate.toLocaleString("en-IN")}`;
+  const formattedRemaining = `${paymentRequest.currency} ${remainingBalance.toLocaleString("en-IN")}`;
 
-  // Dispatch Transactional Receipt Email to Client
+  // Dispatch Invoice & Payment Confirmation Email to Payer / Client (awaited for explicit delivery status)
+  let invoiceEmailSent = false;
+  let invoiceEmailProvider = "unconfigured";
+  let invoiceEmailError: string | null = null;
+
   if (clientEmail) {
-    dispatchEmailAfterResponse({
-      to: clientEmail,
-      templateKey: "PAYMENT_RECEIVED",
-      type: "PAYMENT_RECEIVED",
-      clientId: paymentRequest.project?.clientId || undefined,
-      projectId: paymentRequest.projectId || undefined,
-      variables: {
-        clientName: clientFullName,
-        name: clientFullName,
-        projectName,
-        projectTitle: projectName,
-        amount: formattedAmount,
-        currency: paymentRequest.currency,
-        paymentCode: gatewayPaymentId || result.invoice.invoiceNumber,
-        invoiceNumber: result.invoice.invoiceNumber,
-        invoiceUrl: `${appUrl}/api/invoices/${result.invoice.id}/pdf`,
-        projectCode,
-      },
-    });
+    try {
+      const emailRes = await dispatchEmail({
+        to: clientEmail,
+        templateKey: "PAYMENT_RECEIVED",
+        type: "PAYMENT_RECEIVED",
+        clientId: paymentRequest.project?.clientId || undefined,
+        projectId: paymentRequest.projectId || undefined,
+        eventKey: `invoice_${result.invoice.id}`,
+        variables: {
+          clientName: clientFullName,
+          name: clientFullName,
+          projectName,
+          projectTitle: projectName,
+          amount: formattedAmount,
+          totalProjectCost: formattedTotalCost,
+          paidToDate: formattedPaidToDate,
+          remainingBalance: formattedRemaining,
+          expectedCompletionDate: expectedCompletionDate || "As per project milestone plan",
+          supportPhone: CONTACT_CONFIG.phoneDisplay,
+          supportWhatsapp: CONTACT_CONFIG.phoneDisplay,
+          whatsappUrl: getWhatsAppUrl(`Hi Axivon, I have a question regarding invoice ${result.invoice.invoiceNumber}`),
+          currency: paymentRequest.currency,
+          paymentCode: gatewayPaymentId || result.invoice.invoiceNumber,
+          invoiceNumber: result.invoice.invoiceNumber,
+          invoiceUrl: `${appUrl}/api/v1/public/invoices/${result.invoice.id}/pdf?token=${encodeURIComponent(paymentRequest.token)}`,
+          projectCode,
+        },
+      });
+      const emailAny = emailRes as any;
+      invoiceEmailSent = Boolean(emailAny?.emailSent ?? emailAny?.status === "SENT");
+      invoiceEmailProvider = emailAny?.emailProvider || "unconfigured";
+      invoiceEmailError = emailAny?.emailError ?? emailAny?.error ?? null;
+    } catch (emailErr: any) {
+      invoiceEmailError = emailErr?.message || "Failed to send invoice email.";
+    }
+  } else {
+    invoiceEmailError = "No payer email address recorded for this payment.";
   }
 
   // Dispatch Internal Team Alert
@@ -318,7 +461,7 @@ export async function markPaymentRequestPaid(params: MarkPaymentPaidParams) {
       currency: paymentRequest.currency,
       paymentCode: gatewayPaymentId || result.invoice.invoiceNumber,
       invoiceNumber: result.invoice.invoiceNumber,
-      invoiceUrl: `${appUrl}/api/invoices/${result.invoice.id}/pdf`,
+      invoiceUrl: `${appUrl}/api/v1/public/invoices/${result.invoice.id}/pdf?token=${encodeURIComponent(paymentRequest.token)}`,
       projectCode,
     },
   });
@@ -400,5 +543,8 @@ export async function markPaymentRequestPaid(params: MarkPaymentPaidParams) {
   return {
     paymentRequest: result.updatedPayment,
     invoice: result.invoice,
+    invoiceEmailSent,
+    invoiceEmailProvider,
+    invoiceEmailError,
   };
 }

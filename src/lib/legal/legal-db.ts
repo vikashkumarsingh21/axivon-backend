@@ -1,3 +1,4 @@
+import { CONTACT_CONFIG } from "../../config/contact";
 import { db } from "@/lib/db";
 export type { LegalPolicyItem, PolicyCategoryMeta } from "./types";
 export { LEGAL_CATEGORIES } from "./types";
@@ -111,7 +112,7 @@ In compliance with the DPDP Act 2023 and the Information Technology Act 2000, ou
 
 - **Designation:** Grievance Officer & Data Protection Lead
 - **Entity:** Axivon Technologies
-- **Email:** support@axivontech.in (cc: founder@axivontech.in)
+- **Email:** ${CONTACT_CONFIG.email}
 - **Response Timeline:** We acknowledge all statutory grievances within 48 hours and provide a substantive resolution within 30 calendar days.`,
   },
   {
@@ -297,11 +298,8 @@ Our software solutions frequently integrate with third-party APIs, cloud provide
 
 ## 2. Official Communication Channels
 
-- **General Inquiries:** support@axivontech.in
-- **Executive & Management:** founder@axivontech.in
-- **Careers & Talent:** careers@axivontech.in
-- **Technical & Security Alerts:** security@axivontech.in
-- **Privacy & Statutory Compliance:** support@axivontech.in (Attn: Grievance Officer)
+- **Company enquiries:** ${CONTACT_CONFIG.email}
+- **Privacy and statutory enquiries:** ${CONTACT_CONFIG.email} (Attn: Grievance Officer)
 
 ## 3. Statutory Verification & Corporate Notice
 
@@ -312,7 +310,7 @@ Our software solutions frequently integrate with third-party APIs, cloud provide
 
 In accordance with the Information Technology Act 2000 and Digital Personal Data Protection Act 2023:
 - **Designation:** Grievance Officer & Data Protection Officer
-- **Email:** support@axivontech.in
+- **Email:** ${CONTACT_CONFIG.email}
 - **Location:** India
 - **Acknowledgement:** Within 48 hours of receipt.
 - **Redressal Target:** Within 30 days.`,
@@ -539,7 +537,7 @@ At Axivon Technologies, security is engineered into every layer of our stack:
 ## 2. Responsible Vulnerability Disclosure Program
 
 We welcome reports from ethical security researchers to help us keep our platform safe. If you believe you have discovered a security vulnerability in Axivon systems:
-1. Email your findings to **security@axivontech.in** (cc: **support@axivontech.in**).
+1. Email your findings to **${CONTACT_CONFIG.email}**.
 2. Provide sufficient detail, including steps to reproduce, affected endpoints, and proof-of-concept payloads.
 3. Allow us a reasonable timeframe (typically 30 business days) to investigate and remediate before public disclosure.
 
@@ -653,7 +651,7 @@ We process candidate information to evaluate qualifications for open roles, sche
 
 - Successful applicants' records are transitioned into employee HR files governed by our internal Employee Privacy Policy.
 - For applicants not selected, resumes and application materials are retained for up to twelve (12) months to consider you for emerging openings, after which records are securely purged.
-- You may request earlier deletion of your application data at any time by contacting **careers@axivontech.in**.`,
+- You may request earlier deletion of your application data at any time by contacting **${CONTACT_CONFIG.email}**.`,
   },
   {
     id: "policy-business-partner",
@@ -745,7 +743,7 @@ Key accessibility features implemented:
 ## 3. Feedback and Support
 
 If you encounter accessibility barriers on any Axivon web page or portal:
-- Email us at **support@axivontech.in** with the subject "Accessibility Feedback".
+- Email us at **${CONTACT_CONFIG.email}** with the subject "Accessibility Feedback".
 - Provide the URL and a description of the issue encountered.
 - We endeavor to respond to accessibility inquiries within two (2) business days.`,
   },
@@ -754,6 +752,14 @@ If you encounter accessibility barriers on any Axivon web page or portal:
 // ─────────────────────────────────────────────────────────────
 // Database Access & Helper Functions
 // ─────────────────────────────────────────────────────────────
+
+// Previously published versions can still contain the former department inboxes.
+function withCurrentContact(text: string): string {
+  return text.replace(
+    /\b(?:(?:admin|billing|careers|contact|finance|founder|hr|it-support|security|support)@axivontech\.in|support@axivon\.dev|axivontech\.in@gmail\.com)\b/gi,
+    CONTACT_CONFIG.email,
+  );
+}
 
 export async function getPublishedPolicyBySlug(slug: string): Promise<LegalPolicyItem | null> {
   const normalizedSlug = slug.toLowerCase().trim();
@@ -779,8 +785,8 @@ export async function getPublishedPolicyBySlug(slug: string): Promise<LegalPolic
         slug: record.slug,
         title: record.title,
         category: record.category as any,
-        summary: record.summary,
-        content: record.content,
+        summary: withCurrentContact(record.summary),
+        content: withCurrentContact(record.content),
         version: record.version,
         status: record.status as any,
         effectiveDate: record.effectiveDate.toISOString(),
@@ -813,8 +819,8 @@ export async function getAllPublishedPolicies(): Promise<LegalPolicyItem[]> {
         slug: r.slug,
         title: r.title,
         category: r.category as any,
-        summary: r.summary,
-        content: r.content,
+        summary: withCurrentContact(r.summary),
+        content: withCurrentContact(r.content),
         version: r.version,
         status: r.status as any,
         effectiveDate: r.effectiveDate.toISOString(),

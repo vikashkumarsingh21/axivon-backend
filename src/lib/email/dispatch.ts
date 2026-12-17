@@ -1,6 +1,8 @@
+import { accepted, logType } from "./delivery";
 import { sendTransactionalEmail, SendTransactionalEmailOptions } from "./service";
 import { getEmailConfig } from "./config";
-import { db } from "../db";
+import { db, registerBackgroundTask } from "../db";
+import { getCurrentCorrelationId, logStructured } from "../observability";
 
 export type { SendTransactionalEmailOptions };
 
@@ -9,12 +11,26 @@ export type { SendTransactionalEmailOptions };
  * Never throws an uncaught error to the caller.
  */
 export async function dispatchEmail(options: SendTransactionalEmailOptions) {
+  const correlationId = getCurrentCorrelationId();
+  const enrichedOptions: SendTransactionalEmailOptions = correlationId
+    ? {
+        ...options,
+        metadata: {
+          ...(options?.metadata || {}),
+          correlationId: (options?.metadata as Record<string, unknown> | undefined)?.correlationId || correlationId,
+        },
+      }
+    : options;
+
   try {
-    return await sendTransactionalEmail(options);
+    return await sendTransactionalEmail(enrichedOptions);
   } catch (err: unknown) {
-    const errorMsg =
-      (err as Error)?.message || String(err) || "Unknown email dispatch failure";
-    console.error(`[EmailDispatch] Failed to dispatch email to ${options?.to}:`, errorMsg);
+    const errorMsg = "Email rendering or dispatch failed.";
+    logStructured("error", "email.dispatch_failed", {
+      templateKey: options?.templateKey || "UNKNOWN_TEMPLATE",
+      correlationId,
+      message: errorMsg.replace(/(password|token|secret|key)=[^\s&]+/gi, "$1=[REDACTED]"),
+    });
 
     if (db?.emailLog?.create) {
       try {
@@ -27,11 +43,12 @@ export async function dispatchEmail(options: SendTransactionalEmailOptions) {
             subject: options?.templateKey || "Email Delivery Failure",
             status: "FAILED",
             error: errorMsg.replace(/(password|token|secret|key)=[^\s&]+/gi, "$1=[REDACTED]"),
-            type: options?.type || (options?.metadata?.type as any) || null,
+            type: logType(options?.type ?? options?.metadata?.type),
             clientId: options?.clientId || (options?.metadata?.clientId as string) || null,
             projectId: options?.projectId || (options?.metadata?.projectId as string) || null,
             metadata: {
-              ...(options?.metadata || {}),
+
+              correlationId,
               eventKey: options?.eventKey,
               idempotencyKey: options?.idempotencyKey,
               dispatchError: errorMsg,
@@ -39,40 +56,40 @@ export async function dispatchEmail(options: SendTransactionalEmailOptions) {
           },
         });
       } catch (logErr) {
-        console.error("[EmailDispatch] Fallback EmailLog write failed:", logErr);
+        console.error("[EmailDispatch] Fallback EmailLog write failed.");
       }
     }
     return null;
   }
 }
 
-/**
- * Dispatches a transactional email asynchronously after the HTTP response has been delivered.
- * Uses Node.js non-blocking setImmediate() so email transport delays NEVER block the client.
- */
-export function dispatchEmailAfterResponse(options: SendTransactionalEmailOptions): void {
-  setImmediate(async () => {
-    try {
-      await dispatchEmail(options);
-    } catch (err) {
-      console.error("[EmailDispatch] Background dispatch error:", err);
-    }
-  });
+export async function dispatchEmailWithStatus(options: SendTransactionalEmailOptions): Promise<{
+  emailSent: boolean;
+  emailProvider: string;
+  emailError: string | null;
+}> {
+  const res: any = await dispatchEmail(options);
+  if (!res) {
+    return {
+      emailSent: false,
+      emailProvider: getEmailConfig().provider || "unknown",
+      emailError: "Email dispatch failed.",
+    };
+  }
+  return {
+    emailSent: accepted(res),
+    emailProvider: res.emailProvider || res.metadata?.provider || "unknown",
+    emailError: res.emailError ?? res.error ?? null,
+  };
 }
 
-/**
- * Dispatches multiple transactional emails in parallel after the HTTP response has been delivered.
- */
-export function dispatchEmailsAfterResponse(emails: SendTransactionalEmailOptions[]): void {
-  if (!emails || emails.length === 0) return;
+/** Keeps the request database available while the Worker finishes sending. */
+export function dispatchEmailAfterResponse(options: SendTransactionalEmailOptions): void {
+  registerBackgroundTask(dispatchEmail(options));
+}
 
-  setImmediate(async () => {
-    try {
-      await Promise.allSettled(emails.map((opts) => dispatchEmail(opts)));
-    } catch (err) {
-      console.error("[EmailDispatch] Batch background dispatch error:", err);
-    }
-  });
+export function dispatchEmailsAfterResponse(emails: SendTransactionalEmailOptions[]): void {
+  for (const email of emails) dispatchEmailAfterResponse(email);
 }
 
 export { getEmailConfig };

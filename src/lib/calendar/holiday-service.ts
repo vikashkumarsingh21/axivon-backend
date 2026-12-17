@@ -422,7 +422,7 @@ export async function syncHolidays(
 
       const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
       if (res.ok) {
-        const data = await res.json();
+        const data = (await res.json()) as any;
         if (data.items && Array.isArray(data.items)) {
           itemsToSync = data.items.map((ev: any) => {
             const dateStr = ev.start?.date || ev.start?.dateTime?.slice(0, 10);

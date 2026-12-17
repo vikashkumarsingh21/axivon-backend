@@ -1554,6 +1554,18 @@
     "fullPath": "/api/v1/mobile/sync/meta"
   },
   {
+    "file": "mobile.routes.ts",
+    "method": "GET",
+    "subPath": "/integrity/nonce",
+    "fullPath": "/api/v1/mobile/integrity/nonce"
+  },
+  {
+    "file": "mobile.routes.ts",
+    "method": "POST",
+    "subPath": "/integrity/verify",
+    "fullPath": "/api/v1/mobile/integrity/verify"
+  },
+  {
     "file": "public.blog.routes.ts",
     "method": "GET",
     "subPath": "/blog/sitemap-slugs",

@@ -28,7 +28,11 @@ export const env = parsedEnv.success
       DIRECT_URL: process.env.DIRECT_URL,
       NODE_ENV: (process.env.NODE_ENV as any) || "development",
       PORT: process.env.PORT || "5000",
-      SESSION_SECRET: process.env.SESSION_SECRET || "fallback_secret_must_be_at_least_32_characters_long",
+      SESSION_SECRET:
+        process.env.SESSION_SECRET ||
+        (process.env.NODE_ENV === "production"
+          ? ""
+          : "development_session_secret_at_least_32_chars_long_placeholder"),
       FRONTEND_URL: process.env.FRONTEND_URL || "https://axivontech.in",
       COOKIE_DOMAIN: process.env.COOKIE_DOMAIN,
       CRON_SECRET: process.env.CRON_SECRET,

@@ -146,7 +146,7 @@ export class NotificationService {
         try {
           result.email.attempted = true;
           const templateKey = options.emailTemplateKey || "GENERAL_NOTIFICATION";
-          await sendTransactionalEmail({
+          const mail = await sendTransactionalEmail({
             to: user.email,
             templateKey,
             variables: {
@@ -160,7 +160,8 @@ export class NotificationService {
             },
             idempotencyKey: options.dedupKey || undefined,
           });
-          result.email.sent = true;
+          result.email.sent = mail?.status === "SENT";
+          if (!result.email.sent) result.email.error = "The provider did not accept the notification.";
         } catch (emailErr: any) {
           result.email.error = emailErr?.message || "Email dispatch failed";
           console.warn("[NotificationService] Email delivery warning:", emailErr?.message);

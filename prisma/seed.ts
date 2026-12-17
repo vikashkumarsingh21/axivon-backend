@@ -18,6 +18,7 @@
  * DO NOT use these credentials in production.
  */
 
+import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
@@ -51,6 +52,9 @@ async function main() {
     { name: "CO_FOUNDER", description: "Platform co-founder with executive access" },
     { name: "ADMIN", description: "Administrative access to manage the platform" },
     { name: "EMPLOYEE", description: "Standard employee with portal access" },
+    { name: "DEPARTMENT_MANAGER", description: "Department manager with team oversight" },
+    { name: "BUSINESS_PARTNER", description: "Approved partner/broker portal access" },
+    { name: "CLIENT", description: "Client portal access for active projects and billing" },
   ];
 
   const roles: Record<string, string> = {};
@@ -268,7 +272,9 @@ async function main() {
   //   Email:    testemployee@axivon.dev
   //   Password: AxivonTest@2024
   //
+  const shouldSeedDevUsers = process.env.NODE_ENV !== "production" || process.env.SEED_DEV_USERS === "true";
   const testEmployeeEmail = "testemployee@axivon.dev";
+  if (shouldSeedDevUsers) {
   const testEmployeePassword = "AxivonTest@2024";
   const hashedPassword = await hashPassword(testEmployeePassword);
 
@@ -307,6 +313,9 @@ async function main() {
     });
   }
   console.log(`✅ Test Employee assigned role: EMPLOYEE`);
+  } else {
+    console.log("ℹ️ Production mode: skipped seeding dev testemployee@axivon.dev account.");
+  }
 
   // ─── 6. Verification Summary ───────────────────────────────────────
   console.log("\n─── Seed Verification ───────────────────────────────────");
@@ -325,12 +334,14 @@ async function main() {
   console.log(`  UserRoles:         ${urCount}`);
 
   // Verify password is stored as hash
-  const verifyUser = await prisma.user.findUnique({
+  if (shouldSeedDevUsers) {
+    const verifyUser = await prisma.user.findUnique({
     where: { email: testEmployeeEmail },
     select: { passwordHash: true },
   });
   const isHash = verifyUser?.passwordHash?.startsWith("$2");
   console.log(`  Password is hash:  ${isHash ? "YES ✅" : "NO ❌"}`);
+  }
 
   console.log("\n🎉 Seed completed successfully!\n");
 
@@ -341,12 +352,14 @@ async function main() {
   // Seed executions will NEVER overwrite manually configured credentials or create duplicates.
 
   // A. Admin Account Seeding & Preservation
+  const adminEmailNormalized = (process.env.INITIAL_ADMIN_EMAIL || 'axivontech.in@gmail.com').trim().toLowerCase();
   const adminRole = await prisma.role.findUnique({ where: { name: 'ADMIN' } });
   const existingAdminUser = await prisma.user.findFirst({
     where: {
       OR: [
         { userRoles: { some: { role: { name: 'ADMIN' } } } },
-        { email: process.env.INITIAL_ADMIN_EMAIL || 'admin@axivon.dev' },
+        { email: adminEmailNormalized },
+        { email: 'admin@axivon.dev' },
         { email: 'axivontech.in@gmail.com' },
       ],
     },
@@ -361,7 +374,7 @@ async function main() {
       });
     }
   } else {
-    const adminEmail = process.env.INITIAL_ADMIN_EMAIL || 'axivontech.in@gmail.com';
+    const adminEmail = adminEmailNormalized;
     const adminPassword = process.env.INITIAL_ADMIN_PASSWORD || 'AxivonAdmin@2024';
     const adminPasswordHash = await hashPassword(adminPassword);
     const newAdmin = await prisma.user.create({
@@ -372,6 +385,7 @@ async function main() {
         department: 'Executive Leadership',
         designation: 'Super Administrator',
         status: 'ACTIVE',
+        mustChangePassword: false,
         organization: { connect: { id: 'axivon-org-001' } },
       },
     });

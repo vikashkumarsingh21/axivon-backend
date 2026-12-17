@@ -4,11 +4,28 @@ import path from "path";
 
 export type StorageProvider = "s3" | "r2" | "local";
 
+/**
+ * Rejects path traversal segments, backslashes, and control characters in object storage keys.
+ */
+function assertSafeStorageKey(key: string): string {
+  const normalized = key.replace(/^\/+/, "").trim();
+  if (
+    !normalized ||
+    normalized.includes("..") ||
+    normalized.includes("\\") ||
+    /[\x00-\x1f\x7f]/.test(normalized)
+  ) {
+    throw new Error("Invalid storage key: path traversal or unsafe characters detected.");
+  }
+  return normalized;
+}
+
 export interface UploadOptions {
   key: string;
   buffer: Buffer;
   contentType: string;
   isPublic?: boolean;
+  cacheControl?: string;
 }
 
 export interface UploadResult {
@@ -34,22 +51,47 @@ export interface StorageConfig {
  */
 export function getStorageConfig(): StorageConfig {
   const isProd = process.env.NODE_ENV === "production";
-  const rawProvider = (process.env.STORAGE_PROVIDER || (isProd ? "s3" : "local")).toLowerCase();
+  const hasR2Creds = !!(
+    process.env.R2_BUCKET_NAME ||
+    process.env.R2_ACCESS_KEY_ID ||
+    process.env.R2_ACCOUNT_ID
+  );
+  const rawProvider = (
+    process.env.STORAGE_PROVIDER || (hasR2Creds ? "r2" : isProd ? "s3" : "local")
+  ).toLowerCase();
 
   const provider: StorageProvider =
     rawProvider === "r2" ? "r2" : rawProvider === "s3" ? "s3" : "local";
 
-  const bucket = process.env.S3_BUCKET || process.env.STORAGE_BUCKET || "";
+  const bucket =
+    process.env.R2_BUCKET_NAME ||
+    process.env.S3_BUCKET ||
+    process.env.STORAGE_BUCKET ||
+    "";
   const region =
     process.env.S3_REGION ||
     process.env.STORAGE_REGION ||
     (provider === "r2" ? "auto" : "us-east-1");
-  const endpoint = process.env.S3_ENDPOINT || process.env.STORAGE_ENDPOINT || undefined;
+  const endpoint =
+    process.env.S3_ENDPOINT ||
+    process.env.STORAGE_ENDPOINT ||
+    (process.env.R2_ACCOUNT_ID
+      ? `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`
+      : undefined);
   const accessKeyId =
-    process.env.S3_ACCESS_KEY_ID || process.env.STORAGE_ACCESS_KEY_ID || "";
+    process.env.R2_ACCESS_KEY_ID ||
+    process.env.S3_ACCESS_KEY_ID ||
+    process.env.STORAGE_ACCESS_KEY_ID ||
+    "";
   const secretAccessKey =
-    process.env.S3_SECRET_ACCESS_KEY || process.env.STORAGE_SECRET_ACCESS_KEY || "";
-  const publicBaseUrl = process.env.STORAGE_PUBLIC_BASE_URL || "";
+    process.env.R2_SECRET_ACCESS_KEY ||
+    process.env.S3_SECRET_ACCESS_KEY ||
+    process.env.STORAGE_SECRET_ACCESS_KEY ||
+    "";
+  const publicBaseUrl =
+    process.env.R2_PUBLIC_URL ||
+    process.env.STORAGE_PUBLIC_BASE_URL ||
+    (provider === "r2" ? "https://media.axivontech.in" : "");
 
   if (isProd) {
     if (provider === "local") {
@@ -60,9 +102,9 @@ export function getStorageConfig(): StorageConfig {
     if (!bucket || !accessKeyId || !secretAccessKey) {
       throw new Error(
         `[Storage Security Block] Missing required cloud storage environment variables in production: ${[
-          !bucket && "S3_BUCKET",
-          !accessKeyId && "S3_ACCESS_KEY_ID",
-          !secretAccessKey && "S3_SECRET_ACCESS_KEY",
+          !bucket && "R2_BUCKET_NAME (or S3_BUCKET)",
+          !accessKeyId && "R2_ACCESS_KEY_ID (or S3_ACCESS_KEY_ID)",
+          !secretAccessKey && "R2_SECRET_ACCESS_KEY (or S3_SECRET_ACCESS_KEY)",
         ]
           .filter(Boolean)
           .join(", ")}`
@@ -126,7 +168,7 @@ function getHostAndBaseUrl(config: StorageConfig): { host: string; baseUrl: stri
  */
 export async function uploadFile(options: UploadOptions): Promise<UploadResult> {
   const config = getStorageConfig();
-  const cleanKey = options.key.replace(/^\/+/, "");
+  const cleanKey = assertSafeStorageKey(options.key);
 
   if (config.provider === "local") {
     const uploadsDir = path.join(process.cwd(), "public", "uploads", path.dirname(cleanKey));
@@ -153,7 +195,14 @@ export async function uploadFile(options: UploadOptions): Promise<UploadResult> 
   const uriPath = `/${cleanKey.split("/").map(encodeURIComponent).join("/")}`;
   const requestUrl = `${baseUrl}${uriPath}`;
 
+  const cacheControl =
+    options.cacheControl ||
+    (options.isPublic
+      ? "public, max-age=31536000, immutable"
+      : "private, max-age=3600");
+
   const headers: Record<string, string> = {
+    "cache-control": cacheControl,
     host,
     "content-type": options.contentType,
     "x-amz-content-sha256": payloadHash,
@@ -227,7 +276,7 @@ export async function getSignedDownloadUrl(
   expiresInSeconds: number = 3600
 ): Promise<string> {
   const config = getStorageConfig();
-  const cleanKey = key.replace(/^\/+/, "");
+  const cleanKey = assertSafeStorageKey(key);
 
   if (config.provider === "local") {
     // If stored locally in public/uploads
@@ -292,7 +341,7 @@ export async function getSignedUploadUrl(
   expiresInSeconds: number = 300
 ): Promise<{ uploadUrl: string; publicUrl: string; key: string; expiresIn: number }> {
   const config = getStorageConfig();
-  const cleanKey = key.replace(/^\/+/, "");
+  const cleanKey = assertSafeStorageKey(key);
 
   if (config.provider === "local") {
     // In local development mode, fallback to internal upload route
@@ -365,7 +414,7 @@ export async function getSignedUploadUrl(
  */
 export async function deleteFile(key: string): Promise<boolean> {
   const config = getStorageConfig();
-  const cleanKey = key.replace(/^\/+/, "");
+  const cleanKey = assertSafeStorageKey(key);
 
   if (config.provider === "local") {
     const fullPath = path.join(process.cwd(), "public", "uploads", cleanKey);

@@ -88,12 +88,22 @@ class FcmNotificationService {
     }
 
     try {
-      // In production with FCM credentials configured, use standard FCM HTTP v1 API or SDK
-      // Using direct fetch to Google FCM v1 endpoint or oauth token
+      const { sendFcmHttpV1 } = await import("./fcm-v1");
+      const result = await sendFcmHttpV1(tokens, {
+        title: payload.title,
+        body: payload.body,
+        target_role: payload.data?.target_role || "ALL",
+        channel_type: payload.data?.channel_type || "ENTERPRISE_ALERTS",
+        deep_link: payload.data?.link || "",
+        data: payload.data,
+        imageUrl: payload.imageUrl,
+      });
+
       return {
-        success: true,
-        successCount: tokens.length,
-        failureCount: 0,
+        success: result.success,
+        successCount: result.sentCount,
+        failureCount: result.failedCount,
+        warning: result.errors?.join("; "),
       };
     } catch (err) {
       console.error("[FCM Push] Failed to deliver push notification:", err);

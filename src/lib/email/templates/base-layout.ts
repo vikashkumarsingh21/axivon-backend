@@ -1,3 +1,4 @@
+import { COMPANY_LEGAL } from "../../../config/companyLegal";
 /**
  * Axivon Technologies — Official Email Layout Engine
  * 
@@ -17,6 +18,14 @@ export interface BaseLayoutOptions {
     content: string;
     variant?: "info" | "success" | "warning" | "alert";
   };
+  paymentCallout?: {
+    title: string;
+    amount?: string;
+    reference?: string;
+    description: string;
+    buttonText: string;
+    buttonUrl: string;
+  };
   ctaButton?: {
     text: string;
     url: string;
@@ -28,17 +37,17 @@ export interface BaseLayoutOptions {
 
 const BADGE_STYLES = {
   emerald: "background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0;",
-  amber: "background: #fffbeb; color: #92400e; border: 1px solid #fde68a;",
-  blue: "background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe;",
+  amber: "background: #fef3c7; color: #78350f; border: 1px solid #f59e0b;",
+  blue: "background: #edf5f1; color: #18513c; border: 1px solid #c7dcd2;",
   red: "background: #fef2f2; color: #991b1b; border: 1px solid #fecaca;",
-  gray: "background: #f3f4f6; color: #374151; border: 1px solid #e5e7eb;",
+  gray: "background: #f5f5f4; color: #292524; border: 1px solid #d6d3d1;",
 };
 
 const BOX_STYLES = {
-  info: "background: #f8fafc; border-left: 4px solid #3b82f6; color: #1e293b;",
-  success: "background: #f0fdf4; border-left: 4px solid #10b981; color: #064e3b;",
-  warning: "background: #fffbeb; border-left: 4px solid #f59e0b; color: #78350f;",
-  alert: "background: #fef2f2; border-left: 4px solid #ef4444; color: #7f1d1d;",
+  info: "background: #f5f5f4; border: 1px solid #e7e5e4; border-left: 4px solid #292524; color: #1c1917;",
+  success: "background: #f0fdf4; border: 1px solid #dcfce7; border-left: 4px solid #176144; color: #064e3b;",
+  warning: "background: #fffbeb; border: 1px solid #fef3c7; border-left: 4px solid #b45309; color: #78350f;",
+  alert: "background: #fef2f2; border: 1px solid #fee2e2; border-left: 4px solid #b91c1c; color: #7f1d1d;",
 };
 
 /**
@@ -80,24 +89,66 @@ export function renderEmailHtml(options: BaseLayoutOptions): string {
   const boxStyle = options.highlightBox ? BOX_STYLES[options.highlightBox.variant || "info"] : "";
 
   const paragraphsHtml = options.paragraphs
-    .map((p) => `<p style="margin: 0 0 16px; font-size: 15px; line-height: 1.6; color: #374151;">${p}</p>`)
+    .map((p) => `<p style="margin: 0 0 16px; font-size: 15px; line-height: 1.65; color: #292524;">${p}</p>`)
     .join("");
 
   const detailsHtml = options.detailsTable && options.detailsTable.length > 0
     ? `
-      <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin: 20px 0; background: #fafafa; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;">
+      <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin: 22px 0; background: #fafaf9; border: 1px solid #e7e5e4; border-radius: 8px; overflow: hidden;">
         <tbody>
           ${options.detailsTable
             .map(
               (row, idx) => `
-            <tr style="border-bottom: ${idx === options.detailsTable!.length - 1 ? "none" : "1px solid #e5e7eb"};">
-              <td style="padding: 10px 16px; color: #6b7280; font-weight: 600; width: 35%; background: #f4f4f5;">${escapeHtml(row.label)}</td>
-              <td style="padding: 10px 16px; color: #111827; font-weight: 500;">${row.value}</td>
+            <tr style="border-bottom: ${idx === options.detailsTable!.length - 1 ? "none" : "1px solid #e7e5e4"};">
+              <td style="padding: 11px 16px; color: #57534e; font-weight: 600; width: 36%; background: #f5f5f4;">${escapeHtml(row.label)}</td>
+              <td style="padding: 11px 16px; color: #1c1917; font-weight: 500;">${row.value}</td>
             </tr>
           `
             )
             .join("")}
         </tbody>
+      </table>
+    `
+    : "";
+
+  const paymentCalloutHtml = options.paymentCallout
+    ? `
+      <table width="100%" cellpadding="0" cellspacing="0" style="margin: 24px 0; background: #fafaf9; border: 2px solid #176144; border-radius: 10px; overflow: hidden;">
+        <tr>
+          <td style="background: #141413; padding: 12px 20px; border-bottom: 1px solid #292524;">
+            <table width="100%" cellpadding="0" cellspacing="0">
+              <tr>
+                <td style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #e8a064;">
+                  ${escapeHtml(options.paymentCallout.title)}
+                </td>
+                ${options.paymentCallout.reference ? `
+                <td align="right" style="font-family: monospace; font-size: 11px; color: #d6d3d1;">
+                  Ref: ${escapeHtml(options.paymentCallout.reference)}
+                </td>` : ""}
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding: 20px;">
+            ${options.paymentCallout.amount ? `
+            <div style="margin: 0 0 8px;">
+              <span style="display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #78716c;">Amount Payable Now</span>
+              <span style="display: block; font-size: 24px; font-weight: 800; color: #176144; letter-spacing: -0.02em; margin-top: 2px;">${escapeHtml(options.paymentCallout.amount)}</span>
+            </div>` : ""}
+            <p style="margin: 0 0 18px; font-size: 14px; line-height: 1.55; color: #44403c;">
+              ${escapeHtml(options.paymentCallout.description)}
+            </p>
+            <div style="text-align: left; margin: 0 0 12px;">
+              <a href="${escapeHtml(options.paymentCallout.buttonUrl)}" target="_blank" rel="noopener noreferrer" style="background: #176144; color: #ffffff; text-decoration: none; padding: 13px 26px; border-radius: 8px; font-weight: 700; font-size: 15px; display: inline-block;">
+                ${escapeHtml(options.paymentCallout.buttonText)} &rarr;
+              </a>
+            </div>
+            <p style="margin: 0; font-size: 11px; color: #78716c; word-break: break-all;">
+              Direct Razorpay Link: <a href="${escapeHtml(options.paymentCallout.buttonUrl)}" target="_blank" rel="noopener noreferrer" style="color: #176144; text-decoration: underline;">${escapeHtml(options.paymentCallout.buttonUrl)}</a>
+            </p>
+          </td>
+        </tr>
       </table>
     `
     : "";
@@ -113,8 +164,8 @@ export function renderEmailHtml(options: BaseLayoutOptions): string {
 
   const ctaHtml = options.ctaButton
     ? `
-      <div style="text-align: center; margin: 32px 0 24px;">
-        <a href="${options.ctaButton.url}" target="_blank" rel="noopener noreferrer" style="background: ${options.ctaButton.variant === "secondary" ? "#1f2937" : "#6D28D9"}; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 600; font-size: 15px; display: inline-block; box-shadow: 0 2px 4px rgba(109, 40, 217, 0.2);">
+      <div style="text-align: center; margin: 24px 0 20px;">
+        <a href="${escapeHtml(options.ctaButton.url)}" target="_blank" rel="noopener noreferrer" style="background: ${options.ctaButton.variant === "secondary" ? "#292524" : "#176144"}; color: #ffffff; text-decoration: none; padding: 13px 28px; border-radius: 8px; font-weight: 600; font-size: 14px; display: inline-block;">
           ${escapeHtml(options.ctaButton.text)} &rarr;
         </a>
       </div>
@@ -123,8 +174,8 @@ export function renderEmailHtml(options: BaseLayoutOptions): string {
 
   const securityNoteHtml = options.securityNote
     ? `
-      <div style="background: #fffbeb; border: 1px solid #fef3c7; padding: 12px 16px; border-radius: 6px; font-size: 12px; color: #92400e; line-height: 1.4; margin: 20px 0;">
-        <strong>Security Notice:</strong> ${options.securityNote}
+      <div style="background: #fafaf9; border: 1px solid #e7e5e4; padding: 12px 16px; border-radius: 6px; font-size: 12px; color: #57534e; line-height: 1.45; margin: 20px 0; word-break: break-all;">
+        <strong>Reference Link:</strong> ${options.securityNote}
       </div>
     `
     : "";
@@ -138,15 +189,15 @@ export function renderEmailHtml(options: BaseLayoutOptions): string {
   <title>${escapeHtml(options.title)}</title>
   ${options.previewText ? `<div style="display: none; max-height: 0px; overflow: hidden;">${escapeHtml(options.previewText)}</div>` : ""}
 </head>
-<body style="margin: 0; padding: 0; background-color: #f3f4f6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f3f4f6; padding: 32px 16px;">
+<body style="margin: 0; padding: 0; background-color: #f5f5f4; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f5f5f4; padding: 32px 16px;">
     <tr>
       <td align="center">
         <!-- Main Card Container -->
-        <table width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
+        <table width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #ffffff; border: 1px solid #e7e5e4; border-radius: 12px; overflow: hidden;">
           <!-- Header Banner -->
           <tr>
-            <td style="background-color: #0d0d11; padding: 24px 28px; border-bottom: 3px solid #6D28D9;">
+            <td style="background-color: #141413; padding: 24px 28px; border-bottom: 3px solid #176144;">
               <table width="100%" cellpadding="0" cellspacing="0">
                 <tr>
                   <td>
@@ -157,7 +208,7 @@ export function renderEmailHtml(options: BaseLayoutOptions): string {
                         </td>
                         <td valign="middle">
                           <span style="font-size: 19px; font-weight: 800; color: #ffffff; letter-spacing: -0.5px; text-transform: uppercase; line-height: 1;">
-                            Axivon<span style="color: #6D28D9;">Tech</span>
+                            Axivon<span style="color: #176144;">Tech</span>
                           </span>
                           <span style="display: block; font-size: 10px; color: #9ca3af; text-transform: uppercase; letter-spacing: 1px; margin-top: 2px;">
                             AXIVON TECHNOLOGIES • ENTERPRISE SOLUTIONS
@@ -206,6 +257,9 @@ export function renderEmailHtml(options: BaseLayoutOptions): string {
               <!-- Details Table -->
               ${detailsHtml}
 
+              <!-- Payment Callout Card -->
+              ${paymentCalloutHtml}
+
               <!-- Highlight Callout Box -->
               ${highlightBoxHtml}
 
@@ -223,14 +277,9 @@ export function renderEmailHtml(options: BaseLayoutOptions): string {
               <p style="margin: 0 0 6px; font-weight: 700; color: #111827; font-size: 13px;">
                 AXIVON TECHNOLOGIES
               </p>
-              <p style="margin: 0 0 4px; font-size: 11px; color: #4B5563;">
-                <strong>MSME / Udyam Reg. No.:</strong> UDYAM-BR-37-0082493
-              </p>
-              <p style="margin: 0 0 4px; font-size: 11px; color: #4B5563;">
-                <strong>Registered Address:</strong> 0258, Repura Main Highway, Repura, Lalganj, District Vaishali, Bihar – 844121, India
-              </p>
+              ${COMPANY_LEGAL.msmeUdyamNumber?.trim() ? `<p style="margin:0 0 4px;font-size:11px;color:#4B5563;">Udyam ${COMPANY_LEGAL.msmeUdyamNumber.trim()}</p>` : ""}
               <p style="margin: 0 0 8px; font-size: 11px; color: #4B5563;">
-                <strong>Website:</strong> <a href="https://axivontech.in" style="color: #6D28D9; text-decoration: none;">https://axivontech.in</a> • <strong>Inquiries:</strong> <a href="mailto:info@axivontech.in" style="color: #6D28D9; text-decoration: none;">info@axivontech.in</a>
+                <strong>Website:</strong> <a href="https://axivontech.in" style="color: #176144; text-decoration: none;">https://axivontech.in</a> • <strong>Inquiries:</strong> <a href="mailto:info@axivontech.in" style="color: #176144; text-decoration: none;">info@axivontech.in</a>
               </p>
               <p style="margin: 0; font-size: 11px; color: #9ca3af;">
                 This is an official automated transactional notification sent securely by Axivon Technologies. Please do not reply directly with passwords or sensitive authentication keys.
@@ -271,6 +320,15 @@ export function renderEmailPlainText(options: BaseLayoutOptions): string {
     lines.push(``);
   }
 
+  if (options.paymentCallout) {
+    lines.push(`${options.paymentCallout.title.toUpperCase()}`);
+    if (options.paymentCallout.reference) lines.push(`Reference: ${options.paymentCallout.reference}`);
+    if (options.paymentCallout.amount) lines.push(`Amount Payable: ${options.paymentCallout.amount}`);
+    lines.push(options.paymentCallout.description);
+    lines.push(`${options.paymentCallout.buttonText}: ${options.paymentCallout.buttonUrl}`);
+    lines.push(``);
+  }
+
   if (options.highlightBox) {
     lines.push(`NOTICE:`);
     if (options.highlightBox.title) lines.push(`[${options.highlightBox.title}]`);
@@ -291,8 +349,7 @@ export function renderEmailPlainText(options: BaseLayoutOptions): string {
 
   lines.push(`------------------------------------------------------`);
   lines.push(`AXIVON TECHNOLOGIES`);
-  lines.push(`MSME / Udyam Reg. No.: UDYAM-BR-37-0082493`);
-  lines.push(`Registered Address: 0258, Repura Main Highway, Repura, Lalganj, District Vaishali, Bihar – 844121, India`);
+  if (COMPANY_LEGAL.msmeUdyamNumber?.trim()) lines.push(`Udyam ${COMPANY_LEGAL.msmeUdyamNumber.trim()}`);
   lines.push(`Website: https://axivontech.in • Inquiries: info@axivontech.in`);
   lines.push(`Date: ${formatKolkataDateTime()}`);
 

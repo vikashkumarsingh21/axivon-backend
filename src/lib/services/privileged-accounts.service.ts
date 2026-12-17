@@ -447,7 +447,7 @@ export async function adminInitiateEmailChange({
   });
 
   // 6. Build verification link
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in").replace(/\/$/, "");
+  const appUrl = (process.env.FRONTEND_URL || process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in").replace(/\/$/, "");
   const verificationLink = `${appUrl}/verify-email-change?token=${rawToken}`;
   const { roleLabel } = resolveRoleLabel(targetUser);
 
@@ -467,8 +467,8 @@ export async function adminInitiateEmailChange({
         action: "ADMIN_INITIATED_EMAIL_CHANGE_VERIFICATION",
       },
     });
-  } catch (emailErr) {
-    console.error("[PrivilegedAccountsService] Failed to dispatch verification email:", emailErr);
+  } catch {
+    throw new ApiError(502, "The verification email was not accepted. Check the mail settings and retry.");
   }
 
   // 8. Dispatch security alert to target's CURRENT address
@@ -492,7 +492,7 @@ export async function adminInitiateEmailChange({
 
   return {
     success: true,
-    message: `Verification link successfully dispatched to ${normalizedNewEmail}. An alert was also sent to ${targetUser.email}.`,
+    message: `Verification link successfully dispatched to ${normalizedNewEmail}.`,
     pendingEmail: normalizedNewEmail,
     expiresAt,
   };
@@ -566,28 +566,17 @@ export async function adminInitiatePasswordReset({
     });
   });
 
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in").replace(/\/$/, "");
+  const baseUrl = (process.env.FRONTEND_URL || process.env.NEXT_PUBLIC_APP_URL || "https://axivontech.in").replace(/\/$/, "");
   const resetLink = `${baseUrl}/reset-password?token=${rawToken}`;
 
-  // Dispatch password reset email to target user's registered address
-  try {
-    const { sendTransactionalEmail } = await import("@/lib/email/service");
-    await sendTransactionalEmail({
-      to: targetUser.email,
-      templateKey: "PASSWORD_RESET",
-      eventKey: `privileged_pwd_reset:${targetUser.id}:${Date.now()}`,
-      variables: {
-        name: targetUser.name,
-        resetLink,
-      },
-      metadata: {
-        userId: targetUser.id,
-        action: "ADMIN_INITIATED_PASSWORD_RESET",
-      },
-    });
-  } catch (emailErr) {
-    console.error("[PrivilegedAccountsService] Failed to dispatch password reset email:", emailErr);
-  }
+  const { dispatchEmailWithStatus } = await import("../email/dispatch");
+  const delivery = await dispatchEmailWithStatus({
+    to: targetUser.email, templateKey: "PASSWORD_RESET",
+    eventKey: "privileged_pwd_reset:" + targetUser.id + ":" + Date.now(),
+    variables: { name: targetUser.name, resetLink, expiresIn: "30 minutes" },
+    metadata: { userId: targetUser.id, action: "ADMIN_INITIATED_PASSWORD_RESET" },
+  });
+  if (!delivery.emailSent) throw new ApiError(502, delivery.emailError || "Reset email failed.");
 
   return {
     success: true,

@@ -3,13 +3,14 @@ import { z } from "zod";
 import { db } from "../../lib/db";
 import { ApiError } from "../../lib/api-error";
 import { asyncHandler } from "../../middleware/error";
-import { requireAuth } from "../../middleware/auth";
+import { requireAuth, blockCompletedInternWrites } from "../../middleware/auth";
 import { requireInternalChatStaff, ALLOWED_INTERNAL_ROLES } from "../../lib/team-chat/auth";
 
 export const teamChatRouter = Router();
 
 // Protect all team-chat routes with authentication
 teamChatRouter.use(requireAuth);
+teamChatRouter.use(blockCompletedInternWrites);
 
 // Middleware to ensure user is internal chat staff
 teamChatRouter.use(async (req: Request, _res: Response, next) => {
@@ -72,22 +73,50 @@ teamChatRouter.get(
 
     const dmInfoMap = new Map<string, { conversationId: string; unreadCount: number }>();
 
-    await Promise.all(
-      userDMs.map(async (conv) => {
-        const otherParticipant = conv.participants.find((p) => p.userId !== currentUserId);
+    if (userDMs.length > 0) {
+      const dmConvIds = userDMs.map((c) => c.id);
+      const lastReadByConv = new Map<string, Date>();
+      let earliestLastRead = new Date();
+      for (const conv of userDMs) {
         const myMembership = conv.participants.find((p) => p.userId === currentUserId);
-        if (otherParticipant) {
-          const unreadCount = await db.teamMessage.count({
-            where: {
-              conversationId: conv.id,
-              senderId: { not: currentUserId },
-              createdAt: { gt: myMembership?.lastReadAt || new Date(0) },
-            },
-          });
-          dmInfoMap.set(otherParticipant.userId, { conversationId: conv.id, unreadCount });
+        const lastRead = myMembership?.lastReadAt || new Date(0);
+        lastReadByConv.set(conv.id, lastRead);
+        if (lastRead < earliestLastRead) earliestLastRead = lastRead;
+      }
+
+      const unreadMessages = await db.teamMessage.findMany({
+        where: {
+          conversationId: { in: dmConvIds },
+          senderId: { not: currentUserId },
+          createdAt: { gt: earliestLastRead },
+        },
+        select: {
+          conversationId: true,
+          createdAt: true,
+        },
+      });
+
+      const unreadCountByConv = new Map<string, number>();
+      for (const msg of unreadMessages) {
+        const threshold = lastReadByConv.get(msg.conversationId) || new Date(0);
+        if (msg.createdAt > threshold) {
+          unreadCountByConv.set(
+            msg.conversationId,
+            (unreadCountByConv.get(msg.conversationId) || 0) + 1
+          );
         }
-      })
-    );
+      }
+
+      for (const conv of userDMs) {
+        const otherParticipant = conv.participants.find((p) => p.userId !== currentUserId);
+        if (otherParticipant) {
+          dmInfoMap.set(otherParticipant.userId, {
+            conversationId: conv.id,
+            unreadCount: unreadCountByConv.get(conv.id) || 0,
+          });
+        }
+      }
+    }
 
     const directory = staffMembers.map((member) => {
       const dmInfo = dmInfoMap.get(member.id);
@@ -150,19 +179,45 @@ teamChatRouter.get(
       orderBy: { updatedAt: "desc" },
     });
 
-    const formatted = await Promise.all(
-      conversations.map(async (conv) => {
+    const unreadCountByConv = new Map<string, number>();
+    if (conversations.length > 0) {
+      const convIds = conversations.map((c) => c.id);
+      const lastReadByConv = new Map<string, Date>();
+      let earliestLastRead = new Date();
+      for (const conv of conversations) {
         const myMembership = conv.participants.find((p) => p.userId === currentUserId);
+        const lastRead = myMembership?.lastReadAt || new Date(0);
+        lastReadByConv.set(conv.id, lastRead);
+        if (lastRead < earliestLastRead) earliestLastRead = lastRead;
+      }
+
+      const unreadMessages = await db.teamMessage.findMany({
+        where: {
+          conversationId: { in: convIds },
+          senderId: { not: currentUserId },
+          createdAt: { gt: earliestLastRead },
+        },
+        select: {
+          conversationId: true,
+          createdAt: true,
+        },
+      });
+
+      for (const msg of unreadMessages) {
+        const threshold = lastReadByConv.get(msg.conversationId) || new Date(0);
+        if (msg.createdAt > threshold) {
+          unreadCountByConv.set(
+            msg.conversationId,
+            (unreadCountByConv.get(msg.conversationId) || 0) + 1
+          );
+        }
+      }
+    }
+
+    const formatted = conversations.map((conv) => {
         const otherParticipants = conv.participants.filter((p) => p.userId !== currentUserId);
         const otherUser = !conv.isGroup && otherParticipants.length > 0 ? otherParticipants[0].user : null;
-
-        const unreadCount = await db.teamMessage.count({
-          where: {
-            conversationId: conv.id,
-            senderId: { not: currentUserId },
-            createdAt: { gt: myMembership?.lastReadAt || new Date(0) },
-          },
-        });
+        const unreadCount = unreadCountByConv.get(conv.id) || 0;
 
         const lastMessage = conv.messages[0] || null;
 
@@ -198,8 +253,7 @@ teamChatRouter.get(
           unreadCount,
           updatedAt: conv.updatedAt,
         };
-      })
-    );
+      });
 
     res.status(200).json({ success: true, conversations: formatted });
   })

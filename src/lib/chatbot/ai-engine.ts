@@ -1,3 +1,4 @@
+import { DEFAULT_GEMINI_MODEL } from "../../config/runtime";
 import { ConversationState } from "./conversation-manager";
 import {
   KnowledgeEntry,
@@ -252,7 +253,7 @@ export async function generateResponse(
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
-  const modelName = process.env.GEMINI_MODEL || "gemini-1.5-flash";
+  const modelName = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
 
   // If no Gemini key is provided, execute conservative local retrieval fallback
   if (!apiKey) {
