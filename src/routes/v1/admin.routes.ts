@@ -4327,18 +4327,50 @@ adminRouter.patch(
 );
 
 // ─── 20. ADMIN BROKER KYC INSPECTION & VERIFICATION ──────────────────────────
+function brokerIdentifierWhere(identifier: string) {
+  return {
+    OR: [
+      { id: identifier },
+      { userId: identifier },
+      { partnerId: identifier },
+    ],
+  };
+}
+
 adminRouter.get(
   "/brokers/:id",
   asyncHandler(async (req: Request, res: Response) => {
-    const broker = await db.brokerProfile.findUnique({
-      where: { id: req.params.id },
+    const broker = await db.brokerProfile.findFirst({
+      where: brokerIdentifierWhere(req.params.id),
       include: {
         user: { select: { id: true, name: true, email: true, phone: true, status: true, createdAt: true } },
         payoutMethods: true,
         withdrawalRequests: { orderBy: { requestedAt: "desc" }, take: 20 },
-        leads: { orderBy: { createdAt: "desc" }, take: 20 },
+        leads: { orderBy: { createdAt: "desc" }, take: 50 },
+        partnerProjects: {
+          orderBy: { createdAt: "desc" },
+          take: 50,
+          include: {
+            contract: {
+              include: {
+                versions: {
+                  orderBy: { versionNumber: "desc" },
+                  take: 1,
+                },
+              },
+            },
+          },
+        },
         directProjects: { orderBy: { createdAt: "desc" }, take: 20 },
-        commissions: { orderBy: { createdAt: "desc" }, take: 20 },
+        commissions: {
+          orderBy: { createdAt: "desc" },
+          take: 50,
+          include: {
+            partnerProject: {
+              select: { id: true, projectName: true, projectCode: true },
+            },
+          },
+        },
       },
     });
 
@@ -4346,11 +4378,45 @@ adminRouter.get(
 
     const shouldUnmask = String(req.query.unmask || "") === "true";
     const aadhaarMasked = maskAadhaar(broker.aadhaarNumber);
-    const payoutMethodsMasked = broker.payoutMethods.map((m) => ({
+    const payoutMethodsMasked = (broker.payoutMethods || []).map((m) => ({
       ...m,
       accountNumberMasked: m.accountNumber ? maskAccountNumber(m.accountNumber) : null,
       accountNumber: shouldUnmask && m.accountNumber ? decryptSensitiveField(m.accountNumber) : null,
     }));
+
+    const [ownerLeads, extSetting, notesSetting, auditLogs] = await Promise.all([
+      broker.userId
+        ? db.lead.findMany({
+            where: { OR: [{ brokerProfileId: broker.id }, { ownerId: broker.userId }] },
+            orderBy: { createdAt: "desc" },
+            take: 50,
+            select: {
+              id: true,
+              leadCode: true,
+              name: true,
+              email: true,
+              serviceInterest: true,
+              status: true,
+              createdAt: true,
+            },
+          })
+        : Promise.resolve(broker.leads || []),
+      db.organizationSetting.findUnique({ where: { key: `broker_ext:${broker.id}` } }),
+      broker.userId
+        ? db.organizationSetting.findUnique({ where: { key: `broker_notes:${broker.userId}` } })
+        : Promise.resolve(null),
+      db.auditLog.findMany({
+        where: {
+          OR: [
+            ...(broker.userId ? [{ userId: broker.userId }, { resource: `User:${broker.userId}` }] : []),
+            { resource: `BrokerProfile:${broker.id}` },
+          ],
+        },
+        orderBy: { createdAt: "desc" },
+        take: 40,
+        select: { id: true, action: true, resource: true, createdAt: true },
+      }),
+    ]);
 
     if (shouldUnmask && req.user?.id) {
       await db.auditLog.create({
@@ -4370,6 +4436,47 @@ adminRouter.get(
       });
     }
 
+    const ext = (extSetting?.value as Record<string, any> | null) || {};
+    const internalNotes = Array.isArray(notesSetting?.value) ? notesSetting.value : [];
+    const partnerProjects = broker.partnerProjects || [];
+    const commissions = broker.commissions || [];
+
+    const contracts = partnerProjects
+      .filter((p) => Boolean(p.contract))
+      .map((p) => ({
+        id: p.contract!.id,
+        title: p.contract!.versions?.[0]?.contractName || "Standard Services Agreement",
+        status: p.contract!.status,
+        updatedAt: p.contract!.updatedAt,
+        partnerProject: {
+          id: p.id,
+          projectName: p.projectName,
+          projectCode: p.projectCode,
+        },
+      }));
+
+    let totalEarned = 0;
+    let paidCommission = 0;
+    let eligibleCommission = 0;
+    let pendingCommission = 0;
+    for (const c of commissions) {
+      const amt = Number(c.commissionAmount ?? c.earnedAmount ?? c.amount ?? 0);
+      if (c.status === "PAID") {
+        totalEarned += amt;
+        paidCommission += amt;
+      } else if (c.status === "ELIGIBLE" || c.status === "APPROVED") {
+        totalEarned += amt;
+        eligibleCommission += amt;
+      } else if (c.status === "PENDING" || c.status === "PROCESSING" || c.status === "REQUESTED") {
+        pendingCommission += amt;
+      }
+    }
+
+    const activePayouts = (broker.payoutMethods || []).filter((m) => m.isActive);
+    const bankMethod = activePayouts.find((m) => m.type === "BANK") || (broker.payoutMethods || []).find((m) => m.type === "BANK");
+    const upiMethod = activePayouts.find((m) => m.type === "UPI") || (broker.payoutMethods || []).find((m) => m.type === "UPI");
+
+    res.setHeader("Cache-Control", "private, no-store");
     res.status(200).json({
       success: true,
       data: {
@@ -4378,85 +4485,169 @@ adminRouter.get(
         aadhaarNumber: shouldUnmask && broker.aadhaarNumber ? decryptSensitiveField(broker.aadhaarNumber) : null,
         hasAadhaar: Boolean(broker.aadhaarNumber),
         payoutMethods: payoutMethodsMasked,
+        user: broker.user
+          ? {
+              id: broker.user.id,
+              name: broker.user.name,
+              email: broker.user.email,
+              phone: broker.user.phone,
+              status: broker.user.status || "ACTIVE",
+              createdAt: broker.user.createdAt,
+            }
+          : {
+              id: broker.userId,
+              name: "Business Partner",
+              email: "",
+              phone: null,
+              status: "ACTIVE",
+              createdAt: broker.createdAt,
+            },
+        profile: {
+          id: broker.id,
+          userId: broker.userId,
+          partnerId: broker.partnerId,
+          referralCode: broker.referralCode,
+          companyName: broker.companyName,
+          designation: broker.designation,
+          whatsapp: broker.whatsapp,
+          city: broker.city,
+          state: broker.state,
+          country: broker.country,
+          website: broker.website,
+        },
+        kyc: {
+          status: broker.kycStatus || "PENDING",
+          panNumber: ext.panNumber || null,
+          gstNumber: ext.gstNumber || null,
+          remarks: broker.kycRemarks || null,
+          verifiedAt: broker.kycVerifiedAt || null,
+          termsAccepted: Boolean(broker.agreementAcceptedAt || ext.termsAccepted === true),
+          termsAcceptedAt: broker.agreementAcceptedAt || ext.termsAcceptedAt || null,
+          aadhaarMasked: aadhaarMasked || null,
+          aadhaarImageUrl: broker.aadhaarImageUrl || null,
+          hasAadhaar: Boolean(broker.aadhaarNumber),
+          payoutMethod: bankMethod
+            ? "BANK_TRANSFER"
+            : upiMethod
+              ? "UPI"
+              : ext.payoutMethod || null,
+          payoutDetails: bankMethod
+            ? {
+                accountHolder: bankMethod.accountHolderName || null,
+                bankName: bankMethod.bankName || null,
+                accountNumber: shouldUnmask
+                  ? decryptSensitiveField(bankMethod.accountNumber) || null
+                  : maskAccountNumber(bankMethod.accountNumber) || null,
+                ifsc: bankMethod.ifscCode || null,
+              }
+            : upiMethod
+              ? {
+                  upiId: upiMethod.upiId || null,
+                }
+              : ext.payoutDetails || null,
+        },
+        stats: {
+          totalEarned,
+          paidCommission,
+          eligibleCommission,
+          pendingCommission,
+          totalLeads: ownerLeads.length,
+          totalProjects: partnerProjects.length,
+          totalContracts: contracts.length,
+        },
+        leads: ownerLeads,
+        projects: partnerProjects,
+        contracts,
+        commissions,
+        auditLogs,
+        internalNotes,
+        commissionConfig: {
+          customRate: ext.customCommissionRate ?? null,
+        },
       },
     });
   })
 );
 
 const adminKycActionSchema = z.object({
-  action: z.enum(["VERIFY", "REJECT"]),
+  action: z.enum(["VERIFY", "REJECT", "approve", "reject"]),
   remarks: z.string().max(500).optional().nullable(),
+  reason: z.string().max(500).optional().nullable(),
 });
 
-adminRouter.patch(
-  "/brokers/:id/kyc",
-  asyncHandler(async (req: Request, res: Response) => {
-    const parsed = adminKycActionSchema.parse(req.body);
-    const broker = await db.brokerProfile.findUnique({
-      where: { id: req.params.id },
-      include: { user: { select: { id: true, name: true, email: true } } },
-    });
-    if (!broker) throw new ApiError(404, "Broker not found.");
+const handleAdminBrokerKycReview = asyncHandler(async (req: Request, res: Response) => {
+  const parsed = adminKycActionSchema.parse(req.body || {});
+  const isVerify = parsed.action === "VERIFY" || parsed.action === "approve";
+  const remarks = (parsed.remarks ?? parsed.reason)?.trim() || null;
 
-    const updated = await db.brokerProfile.update({
-      where: { id: broker.id },
+  const broker = await db.brokerProfile.findFirst({
+    where: brokerIdentifierWhere(req.params.id),
+    include: { user: { select: { id: true, name: true, email: true } } },
+  });
+  if (!broker) throw new ApiError(404, "Broker not found.");
+
+  const updated = await db.brokerProfile.update({
+    where: { id: broker.id },
+    data: {
+      kycStatus: isVerify ? "VERIFIED" : "REJECTED",
+      kycVerifiedAt: isVerify ? new Date() : null,
+      kycRemarks: remarks,
+    },
+  });
+
+  void recordEntityActivity({
+    actorId: req.user!.id,
+    action: isVerify ? "KYC_VERIFIED" : "KYC_REJECTED",
+    entityType: "BROKER_PAYOUT",
+    entityId: broker.id,
+    summary: `Broker KYC ${isVerify ? "verified" : "rejected"} by admin`,
+    metadata: { remarks },
+  });
+
+  if (broker.user) {
+    await db.notification.create({
       data: {
-        kycStatus: parsed.action === "VERIFY" ? "VERIFIED" : "REJECTED",
-        kycVerifiedAt: parsed.action === "VERIFY" ? new Date() : null,
-        kycRemarks: parsed.remarks ? parsed.remarks.trim() : null,
+        userId: broker.user.id,
+        type: "SYSTEM_EVENT",
+        title: isVerify ? "KYC Verified" : "KYC Requires Update",
+        message: isVerify
+          ? "Your Aadhaar & payout KYC verification has been approved."
+          : `Your KYC submission was rejected: ${remarks || "Please review and resubmit."}`,
+        link: "/broker/onboarding",
+        priority: "NORMAL",
       },
-    });
+    }).catch(() => {});
 
-    void recordEntityActivity({
-      actorId: req.user!.id,
-      action: parsed.action === "VERIFY" ? "KYC_VERIFIED" : "KYC_REJECTED",
-      entityType: "BROKER_PAYOUT",
-      entityId: broker.id,
-      summary: `Broker KYC ${parsed.action === "VERIFY" ? "verified" : "rejected"} by admin`,
-      metadata: { remarks: parsed.remarks || null },
-    });
-
-    if (broker.user) {
-      await db.notification.create({
-        data: {
-          userId: broker.user.id,
-          type: "SYSTEM_EVENT",
-          title: parsed.action === "VERIFY" ? "KYC Verified" : "KYC Requires Update",
-          message:
-            parsed.action === "VERIFY"
-              ? "Your Aadhaar & payout KYC verification has been approved."
-              : `Your KYC submission was rejected: ${parsed.remarks || "Please review and resubmit."}`,
-          link: "/broker/onboarding",
-          priority: "NORMAL",
+    if (broker.user.email) {
+      dispatchEmailAfterResponse({
+        to: broker.user.email,
+        templateKey: "BROKER_KYC_STATUS",
+        eventKey: `broker_kyc:${broker.id}:${updated.kycStatus}:${Date.now()}`,
+        variables: {
+          name: broker.user.name,
+          partnerId: broker.partnerId,
+          status: updated.kycStatus,
+          remarks: remarks || undefined,
         },
-      }).catch(() => {});
-
-      if (broker.user.email) {
-        dispatchEmailAfterResponse({
-          to: broker.user.email,
-          templateKey: "BROKER_KYC_STATUS",
-          eventKey: `broker_kyc:${broker.id}:${updated.kycStatus}:${Date.now()}`,
-          variables: {
-            name: broker.user.name,
-            partnerId: broker.partnerId,
-            status: updated.kycStatus,
-            remarks: parsed.remarks ? parsed.remarks.trim() : undefined,
-          },
-          metadata: { brokerProfileId: broker.id, kycStatus: updated.kycStatus },
-        });
-      }
+        metadata: { brokerProfileId: broker.id, kycStatus: updated.kycStatus },
+      });
     }
+  }
 
-    res.status(200).json({
-      success: true,
-      message: `Broker KYC marked ${updated.kycStatus}.`,
-      data: updated,
-    });
-  })
-);
+  res.status(200).json({
+    success: true,
+    message: `Broker KYC marked ${updated.kycStatus}.`,
+    data: updated,
+  });
+});
+
+adminRouter.patch("/brokers/:id/kyc", handleAdminBrokerKycReview);
+adminRouter.post("/brokers/:id/kyc", handleAdminBrokerKycReview);
 
 const brokerActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("resend_activation") }),
+  z.object({ action: z.literal("suspend"), reason: z.string().max(500).optional().nullable() }),
+  z.object({ action: z.literal("reactivate"), reason: z.string().max(500).optional().nullable() }),
   z.object({ action: z.literal("reset_password"), mode: z.enum(["DIRECT_PASSWORD", "ACTIVATION_LINK"]), newPassword: z.string().max(128).optional() }),
 ]);
 
@@ -4465,7 +4656,7 @@ adminRouter.post(
   asyncHandler(async (req: Request, res: Response) => {
     const parsed = brokerActionSchema.parse(req.body || {});
     const broker = await db.brokerProfile.findFirst({
-      where: { OR: [{ id: req.params.id }, { partnerId: req.params.id }] },
+      where: brokerIdentifierWhere(req.params.id),
       include: {
         user: {
           select: {
@@ -4482,6 +4673,61 @@ adminRouter.post(
 
     if (!broker || !broker.user) {
       throw new ApiError(404, "Business partner not found.");
+    }
+
+    if (parsed.action === "suspend") {
+      if (req.user?.id === broker.user.id) {
+        throw new ApiError(400, "You cannot suspend your own account.");
+      }
+      const roles = broker.user.userRoles.map((entry) => normalizeRole(entry.role.name));
+      if (roles.some((role) => ["FOUNDER", "CO_FOUNDER", "ADMIN"].includes(role))) {
+        throw new ApiError(403, "Cannot suspend privileged administrative accounts.");
+      }
+      const reason = parsed.reason?.trim() || null;
+      await db.$transaction([
+        db.user.update({
+          where: { id: broker.user.id },
+          data: { status: "SUSPENDED", inactiveAt: new Date(), activationToken: null },
+        }),
+        db.session.deleteMany({ where: { userId: broker.user.id } }),
+        db.refreshToken.deleteMany({ where: { userId: broker.user.id } }),
+        db.auditLog.create({
+          data: {
+            userId: req.user!.id,
+            action: "BROKER_SUSPENDED",
+            resource: `User:${broker.user.id}`,
+            details: { profileId: broker.id, reason },
+          },
+        }),
+      ]);
+      invalidateSessionUserCache(broker.user.id);
+      return res.status(200).json({
+        success: true,
+        message: "Partner account suspended and active sessions revoked.",
+      });
+    }
+
+    if (parsed.action === "reactivate") {
+      const reason = parsed.reason?.trim() || null;
+      await db.$transaction([
+        db.user.update({
+          where: { id: broker.user.id },
+          data: { status: "ACTIVE", inactiveAt: null },
+        }),
+        db.auditLog.create({
+          data: {
+            userId: req.user!.id,
+            action: "BROKER_REACTIVATED",
+            resource: `User:${broker.user.id}`,
+            details: { profileId: broker.id, reason },
+          },
+        }),
+      ]);
+      invalidateSessionUserCache(broker.user.id);
+      return res.status(200).json({
+        success: true,
+        message: "Partner account reactivated.",
+      });
     }
 
     if (parsed.action === "reset_password") {
