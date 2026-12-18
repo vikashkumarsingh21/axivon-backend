@@ -1463,59 +1463,214 @@ adminRouter.get(
   "/clients",
   asyncHandler(async (req: Request, res: Response) => {
     const search = String(req.query.search || "").trim();
-    const status = req.query.status as string | undefined;
+    const status = String(req.query.status || "").trim().toUpperCase();
+    const source = String(req.query.source || "").trim().toUpperCase();
+    const serviceType = String(req.query.serviceType || "").trim().toUpperCase();
+    const dateFrom = String(req.query.dateFrom || "").trim();
+    const dateTo = String(req.query.dateTo || "").trim();
+    const page = Math.max(1, parseInt(String(req.query.page || "1"), 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || "15"), 10) || 15));
+    const skip = (page - 1) * limit;
 
     const where: Record<string, any> = {};
-    if (status && status !== "ALL") where.status = status;
+    if (status && status !== "ALL" && ["NEW", "CONTACTED", "QUALIFIED", "ACTIVE", "INACTIVE"].includes(status)) {
+      where.status = status;
+    }
+    if (source === "DIRECT") {
+      where.source = { in: ["WEBSITE_FORM", "MANUAL_ADMIN"] };
+    } else if (source === "PARTNER") {
+      where.source = "PARTNER_REFERRAL";
+    } else if (["WEBSITE_FORM", "MANUAL_ADMIN", "PARTNER_REFERRAL"].includes(source)) {
+      where.source = source;
+    }
+    if (
+      serviceType &&
+      [
+        "WEB_DEV",
+        "MOBILE_APP",
+        "AI_SOLUTIONS",
+        "DIGITAL_MARKETING",
+        "SEO",
+        "CUSTOM_SOFTWARE",
+        "CLOUD_SOLUTIONS",
+        "UI_UX_DESIGN",
+        "WORKFLOW_AUTOMATION",
+        "ROBOTICS_IOT",
+        "OTHER",
+      ].includes(serviceType)
+    ) {
+      where.projects = { some: { serviceType } };
+    }
+    if (dateFrom || dateTo) {
+      const createdAtFilter: Record<string, Date> = {};
+      if (dateFrom) {
+        const parsedFrom = new Date(dateFrom);
+        if (!Number.isNaN(parsedFrom.getTime())) createdAtFilter.gte = parsedFrom;
+      }
+      if (dateTo) {
+        const parsedTo = new Date(dateTo);
+        if (!Number.isNaN(parsedTo.getTime())) {
+          parsedTo.setHours(23, 59, 59, 999);
+          createdAtFilter.lte = parsedTo;
+        }
+      }
+      if (Object.keys(createdAtFilter).length > 0) {
+        where.createdAt = createdAtFilter;
+      }
+    }
     if (search) {
       where.OR = [
         { fullName: { contains: search, mode: "insensitive" } },
         { email: { contains: search, mode: "insensitive" } },
+        { phone: { contains: search, mode: "insensitive" } },
         { companyName: { contains: search, mode: "insensitive" } },
       ];
     }
 
-    const clients = await db.client.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      include: {
-        projects: {
-          select: {
-            id: true,
-            title: true,
-            status: true,
-            quotedAmount: true,
+    const [clients, total, allCount, directCount, partnerCount] = await Promise.all([
+      db.client.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+        include: {
+          createdByUser: {
+            select: { id: true, name: true, email: true },
+          },
+          projects: {
+            orderBy: { createdAt: "desc" },
+            select: {
+              id: true,
+              title: true,
+              serviceType: true,
+              status: true,
+              quotedAmount: true,
+              currency: true,
+              createdAt: true,
+            },
+          },
+          _count: {
+            select: {
+              projects: true,
+              notes: true,
+              activityLogs: true,
+            },
           },
         },
-        notes: {
-          take: 5,
-          orderBy: { createdAt: "desc" },
+      }),
+      db.client.count({ where }),
+      db.client.count(),
+      db.client.count({ where: { source: { in: ["WEBSITE_FORM", "MANUAL_ADMIN"] } } }),
+      db.client.count({ where: { source: "PARTNER_REFERRAL" } }),
+    ]);
+
+    const normalizedClients = clients.map((client: any) => ({
+      ...client,
+      projects: Array.isArray(client.projects) ? client.projects : [],
+      _count: client._count || {
+        projects: Array.isArray(client.projects) ? client.projects.length : 0,
+        notes: Array.isArray(client.notes) ? client.notes.length : 0,
+        activityLogs: 0,
+      },
+    }));
+
+    res.status(200).json({
+      success: true,
+      clients: normalizedClients,
+      data: normalizedClients,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+        sourceCounts: {
+          all: allCount,
+          direct: directCount,
+          partner: partnerCount,
         },
       },
     });
-
-    res.status(200).json({ success: true, clients, data: clients });
   })
 );
 
 adminRouter.post(
   "/clients",
   asyncHandler(async (req: Request, res: Response) => {
-    const { fullName, email, phone, companyName, address, gstNumber, source, status } = req.body || {};
+    const {
+      fullName,
+      email,
+      phone,
+      companyName,
+      address,
+      gstNumber,
+      source,
+      status,
+      createProject,
+      serviceType,
+      projectTitle,
+      projectStatus,
+      quotedAmount,
+      currency,
+      startDate,
+      dueDate,
+      projectDescription,
+      notes,
+    } = req.body || {};
     if (!fullName || !email || !phone) throw new ApiError(400, "Full name, email, and phone are required.");
 
-    const client = await db.client.create({
-      data: {
-        fullName: String(fullName).trim(),
-        email: String(email).trim().toLowerCase(),
-        phone: String(phone).trim(),
-        companyName: companyName ? String(companyName).trim() : null,
-        address: address ? String(address).trim() : null,
-        gstNumber: gstNumber ? String(gstNumber).trim() : null,
-        source: source || "MANUAL_ADMIN",
-        status: status || "NEW",
-        createdByUserId: req.user!.id,
-      },
+    const client = await db.$transaction(async (tx) => {
+      const createdClient = await tx.client.create({
+        data: {
+          fullName: String(fullName).trim(),
+          email: String(email).trim().toLowerCase(),
+          phone: String(phone).trim(),
+          companyName: companyName ? String(companyName).trim() : null,
+          address: address ? String(address).trim() : null,
+          gstNumber: gstNumber ? String(gstNumber).trim() : null,
+          source: source || "MANUAL_ADMIN",
+          status: status || "NEW",
+          createdByUserId: req.user!.id,
+        },
+      });
+
+      let createdProjectId: string | null = null;
+      if (createProject) {
+        const project = await tx.project.create({
+          data: {
+            clientId: createdClient.id,
+            title: String(projectTitle || `${String(fullName).trim()} Project`).trim(),
+            description: projectDescription ? String(projectDescription).trim() : null,
+            serviceType: serviceType || "CUSTOM_SOFTWARE",
+            status: projectStatus || "INQUIRY",
+            quotedAmount: Number(quotedAmount) || 0,
+            currency: currency || "INR",
+            startDate: startDate ? new Date(startDate) : null,
+            dueDate: dueDate ? new Date(dueDate) : null,
+          },
+        });
+        createdProjectId = project.id;
+      }
+
+      if (notes && String(notes).trim()) {
+        await tx.clientNote.create({
+          data: {
+            clientId: createdClient.id,
+            authorUserId: req.user!.id,
+            note: String(notes).trim(),
+          },
+        });
+      }
+
+      await tx.clientActivityLog.create({
+        data: {
+          clientId: createdClient.id,
+          projectId: createdProjectId,
+          action: "CLIENT_CREATED",
+          meta: { source: createdClient.source, createdByUserId: req.user!.id },
+        },
+      }).catch(() => {});
+
+      return createdClient;
     });
 
     res.status(201).json({ success: true, client, data: client });
@@ -1528,22 +1683,50 @@ adminRouter.get(
     const client = await db.client.findUnique({
       where: { id: req.params.id },
       include: {
+        createdByUser: {
+          select: { id: true, name: true, email: true, avatarUrl: true },
+        },
         projects: {
+          orderBy: { createdAt: "desc" },
           include: {
             milestones: { orderBy: { order: "asc" } },
-            paymentRequests: true,
-            contracts: true,
+            paymentRequests: {
+              orderBy: { createdAt: "desc" },
+              include: {
+                invoice: {
+                  select: { id: true, invoiceNumber: true, pdfUrl: true, issuedAt: true },
+                },
+              },
+            },
+            contracts: { orderBy: { createdAt: "desc" } },
           },
         },
         notes: {
           include: {
-            author: { select: { id: true, name: true } },
+            author: { select: { id: true, name: true, email: true, designation: true } },
           },
           orderBy: { createdAt: "desc" },
         },
         activityLogs: {
+          include: {
+            project: { select: { id: true, title: true, status: true } },
+          },
           orderBy: { createdAt: "desc" },
-          take: 20,
+          take: 30,
+        },
+        emailLogs: {
+          orderBy: { sentAt: "desc" },
+          take: 30,
+          select: {
+            id: true,
+            toEmail: true,
+            recipientEmail: true,
+            templateKey: true,
+            type: true,
+            subject: true,
+            status: true,
+            sentAt: true,
+          },
         },
       },
     });
